@@ -11,6 +11,7 @@ from mathutils import Matrix
 
 EIXOS = Matrix(((1, 0, 0), (0, 0, -1), (0, 1, 0)))
 AMOSTRAS = 96
+ACOES = {"espera", "alerta", "andar", "correr"}
 
 
 def movimentos(rig):
@@ -135,13 +136,13 @@ def exportar(godot):
             nome = o["peca"].replace(".E", "0").replace(".D", "1")
             modelos[o["atriz"]][nome] = malha(o)
     for acao in bpy.data.actions:
-        if acao.get("tipo") in ("espera", "andar", "correr"):
+        if acao.get("tipo") in ACOES:
             destino = modelos[acao["atriz"]]
             if acao["tipo"] in destino:
                 raise ValueError(f"Ação repetida em {acao.name}")
             destino[acao["tipo"]] = animacao(acao)
     for nome, modelo in modelos.items():
-        if not {"espera", "andar", "correr"}.issubset(modelo):
+        if not ACOES.issubset(modelo):
             raise ValueError(f"Faltam ações para {nome}")
     with tempfile.TemporaryDirectory() as diretorio:
         ponte = Path(diretorio) / "modelos.json"

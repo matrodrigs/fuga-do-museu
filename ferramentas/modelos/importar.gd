@@ -61,6 +61,7 @@ func _initialize():
 	var modelos: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(caminho))
 	for nome in modelos:
 		var recurso := Resource.new()
+		var acoes := 0
 		for chave in modelos[nome]:
 			var dados: Dictionary = modelos[nome][chave]
 			if dados.has("ciclo"):
@@ -70,6 +71,7 @@ func _initialize():
 					quit(1)
 					return
 				recurso.set_meta(chave, curvas)
+				acoes += 1
 				continue
 			var malha := peca(dados)
 			if malha.get_surface_count() != 1:
@@ -84,5 +86,5 @@ func _initialize():
 			push_error("%s · %s" % [destino, error_string(erro)])
 			quit(1)
 			return
-		print("%s · %d peças e 3 ações" % [nome.capitalize(), modelos[nome].size() - 3])
+		print("%s · %d peças e %d ações" % [nome.capitalize(), modelos[nome].size() - acoes, acoes])
 	quit()
