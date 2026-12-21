@@ -1,0 +1,39 @@
+Fuga do Museu · Movimento, arte e áudio
+
+Gestos das mãos · Handcraft, de Kevin Ngo
+https://raw.githubusercontent.com/kevintngo/handcraft/af2c578e6489afe88bf5dcc092a5da5cac11be68/library/hands.glb
+Licença e avisos em Handcraft-LICENSE.txt e Handcraft-NOTICE.txt.
+
+O estudo visual das personagens, a capa, a gravura de Helena, a vista da
+janela e a paisagem da baía foram criados com ImageGen.
+
+Os ciclos de Duarte e Vieira incluem capturas recortadas, alinhadas,
+reamostradas e adaptadas às proporções e aos apoios de cada personagem.
+
+Open Motion Project by ACCAD/The Ohio State University
+https://accad.ohio-state.edu/research/motion-lab/mocap-system-and-data
+Creative Commons Attribution 3.0 Unported
+https://creativecommons.org/licenses/by/3.0/
+Female 1 · Female1_B03_Walk1.bvh e Female1_C03_Run.bvh
+https://accad.ohio-state.edu/sites/accad.osu.edu/files/Female1_bvh.zip
+
+The 100STYLE Dataset - Ian Mason
+https://www.ianxmason.com/100style/
+Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+OnToesCrouched_FR.bvh e Neutral_FR.bvh
+
+Mason, Ian, Sebastian Starke e Taku Komura (2022).
+Real-Time Style Modelling of Human Locomotion via Feature-Wise
+Transformations and Local Motion Phases. ACM.
+https://doi.org/10.1145/3522618
+
+Os autores das capturas originais não participaram do desenvolvimento do jogo.
+
+VSCO 2 Community Edition · CC0
+Sam Gossner, Simon Dalzell e Elan Hickler
+https://github.com/sgossner/VSCO-2-CE
+
+Passos de Joseph Sardin · BigSoundBank · CC0
+https://bigsoundbank.com/step-shoe-on-stone-staircase-s0606.html
+https://bigsoundbank.com/heels-s0166.html

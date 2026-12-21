@@ -1,0 +1,13 @@
+/jogo/.godot/
+/jogo/export_credentials.cfg
+/dist/
+/ferramentas/som/estudio/
+*.blend[0-9]*
+.venv/
+__pycache__/
+.ruff_cache/
+*.tmp
+*.pck
+*.exe
+.DS_Store
+Thumbs.db
