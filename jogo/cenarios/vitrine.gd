@@ -8,6 +8,7 @@ const EIXO := Broche.VITRINE
 const LENTE := Vector3(0.0, 1.627, 0.386)
 const CONTATO := 0.158
 const PINO := Vector3(0.056, 1.411, 0.293)
+const BORDA := Vector3(-0.337, 1.083, 0.387)
 
 var ouro := Forma.material("efa439", 0.62, 0.20, 0.25)
 var friso := Forma.material("e8b364", 0.52, 0.31, 0.19)
@@ -83,10 +84,12 @@ func retirar(tempo: float, mao: Mao):
 
 
 func _base() -> void:
-	Forma.disco(self, 0.034, 0.99, 0.068, sombra, 64)
-	Forma.disco(self, 0.075, 0.96, 0.019, friso, 64)
-	Forma.disco(self, 0.103, 0.92, 0.045, marmore, 64)
-	Forma.disco(self, 0.145, 0.84, 0.037, bronze, 64)
+	var plinto := Forma.grupo(self, "Plinto", Vector3.ZERO)
+	plinto.scale.z = 0.815
+	Forma.disco(plinto, 0.034, 0.99, 0.068, sombra, 64)
+	Forma.disco(plinto, 0.075, 0.96, 0.019, friso, 64)
+	Forma.disco(plinto, 0.103, 0.92, 0.045, marmore, 64)
+	Forma.disco(plinto, 0.145, 0.89, 0.037, bronze, 64)
 	Forma.caixa(self, Vector3.UP * 0.205, Vector3(1.24, 0.098, 1.0), sombra)
 	Forma.caixa(self, Vector3.UP * 0.255, Vector3(1.18, 0.026, 0.94), friso)
 	Forma.caixa(self, Vector3.UP * 0.61, Vector3(1.06, 0.69, 0.82), marmore)

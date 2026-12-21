@@ -17,6 +17,8 @@ var fundo := Forma.material("041718")
 var agua := ShaderMaterial.new()
 var corrente := ShaderMaterial.new()
 var grades := Node3D.new()
+var biombo: Node3D
+var _original := Node3D.new()
 var relogio := preload("res://cenarios/relogio.gd").new()
 var piso := ShaderMaterial.new()
 var folhagem := ArrayMesh.new()
@@ -26,6 +28,7 @@ func montar() -> void:
 	agua.shader = preload("res://materiais/agua.gdshader")
 	corrente.shader = preload("res://materiais/corrente.gdshader")
 	piso.shader = preload("res://materiais/piso.gdshader")
+	add_child(_original)
 	_laje(piso, 0.09, 8.75, 4.95, 0.18)
 	_laje(escuro, 0.5, 8.715, 4.93, 0.77)
 	_laje(latao, 0.2, 8.77, 4.975, 0.03)
@@ -36,15 +39,21 @@ func montar() -> void:
 	_biombo()
 	_deposito()
 	_quadros()
-	Forma.agrupar(self, [grades])
+	Forma.agrupar(self, [grades, _original])
+	Forma.agrupar(_original)
 	add_child(relogio)
 	relogio.montar()
 
 
 func preparar(nivel: int) -> void:
+	_original.visible = nivel != Mapa.VIGILIA
 	var troca := nivel == Mapa.TROCA
 	relogio.visible = troca
+	relogio.tempo = 0.0
 	piso.set_shader_parameter("jade", Color("202645") if troca else Color("112f30"))
+	var passadeira := Mapa.PASSADEIRA
+	piso.set_shader_parameter("eixo", passadeira.get_center().x if troca else 0.0)
+	piso.set_shader_parameter("medida", passadeira.size * 0.5)
 
 
 func _coluna(base: Vector3, raio: float, iluminada: bool) -> void:
@@ -82,9 +91,9 @@ func _coluna(base: Vector3, raio: float, iluminada: bool) -> void:
 
 
 func _biombo() -> void:
-	var tela := Forma.grupo(self, "Biombo de entrada", BIOMBO)
-	tela.rotation.y = EIXO_BIOMBO
-	Forma.caixa(tela, Vector3(0.0, PAINEL.y * 0.5, 0.0), PAINEL, escuro)
+	biombo = Forma.grupo(self, "Biombo de entrada", BIOMBO)
+	biombo.rotation.y = EIXO_BIOMBO
+	Forma.caixa(biombo, Vector3(0.0, PAINEL.y * 0.5, 0.0), PAINEL, escuro)
 	Forma.sombra(self, BIOMBO + Vector3(0.0, 0.004, 0.01), Vector2(1.107, 1.968), 0.78)
 	for v in [
 		[0.052, 1.443, 0.104, 0.382, escuro],
@@ -100,16 +109,16 @@ func _biombo() -> void:
 		[2.007, 0.713, 0.018, 0.226, latao],
 		[2.02, 0.658, 0.014, 0.173, escuro]
 	]:
-		Forma.caixa(tela, Vector3(0.0, v[0], 0.0), Vector3(v[1], v[2], v[3]), v[4])
+		Forma.caixa(biombo, Vector3(0.0, v[0], 0.0), Vector3(v[1], v[2], v[3]), v[4])
 	for j in [-1.0, 0.0, 1.0]:
-		var q := Forma.caixa(tela, Vector3(j * 0.164, 2.029, 0.0), Vector3(0.056, 0.008, 0.056), latao)
+		var q := Forma.caixa(biombo, Vector3(j * 0.164, 2.029, 0.0), Vector3(0.056, 0.008, 0.056), latao)
 		q.rotation.y = PI * 0.25
 	for lado in [-1.0, 1.0]:
-		Forma.caixa(tela, Vector3(lado * 0.638, 0.99, 0.0), Vector3(0.099, 1.512, 0.247), verde)
+		Forma.caixa(biombo, Vector3(lado * 0.638, 0.99, 0.0), Vector3(0.099, 1.512, 0.247), verde)
 		for faixa in [-1.0, 1.0]:
-			Forma.caixa(tela, Vector3(lado * 0.671, 0.984, 0.086 * faixa), Vector3(0.031, 1.517, 0.031), latao)
-		Forma.caixa(tela, Vector3(lado * 0.684, 0.98, 0.0), Vector3(0.02, 1.525, 0.052), escuro)
-		var face := Forma.grupo(tela, "Leque", Vector3(0.0, 0.0, lado * 0.09))
+			Forma.caixa(biombo, Vector3(lado * 0.671, 0.984, 0.086 * faixa), Vector3(0.031, 1.517, 0.031), latao)
+		Forma.caixa(biombo, Vector3(lado * 0.684, 0.98, 0.0), Vector3(0.02, 1.525, 0.052), escuro)
+		var face := Forma.grupo(biombo, "Leque", Vector3(0.0, 0.0, lado * 0.09))
 		if lado < 0.0:
 			face.rotation.y = PI
 		Forma.caixa(face, Vector3(0.0, 0.986, 0.0), Vector3(1.19, 1.517, 0.019), verde)
@@ -250,9 +259,9 @@ func _folhas() -> void:
 
 
 func _busto() -> void:
-	var b := Forma.grupo(self, "Busto", Vector3(-5.96, 0, -3.69))
+	var b := Forma.grupo(_original, "Busto", Vector3(-5.96, 0, -3.69))
 	Forma.pedestal(b, 1.03, 0.94, verde, fundo, latao)
-	Forma.sombra(self, b.position + Vector3.UP * 0.01, Vector2.ONE * 2.22, 0.86)
+	Forma.sombra(_original, b.position + Vector3.UP * 0.01, Vector2.ONE * 2.22, 0.86)
 	Forma.caixa(b, Vector3(0, 0.62, 0.48), Vector3(0.46, 0.17, 0.034), latao)
 	Forma.caixa(b, Vector3(0, 0.62, 0.5), Vector3(0.428, 0.138, 0.012), escuro)
 	for i in 3:
@@ -266,13 +275,13 @@ func _busto() -> void:
 	var musa := Forma.grupo(b, "Musa", Vector3(0, 1.449, 0))
 	musa.rotation.y = PI + 0.871
 	musa.scale = Vector3.ONE * 1.81
-	Forma.esfera(musa, Vector3(0, -0.122, 0), 0.123, pedra).scale = Vector3(1.97, 0.922, 1.14)
-	Forma.disco(musa, -0.021, 0.091, 0.017, latao).scale.z = 1.13
+	Forma.esfera(musa, Vector3(0, -0.122, 0), 0.123, pedra).scale *= Vector3(1.97, 0.922, 1.14)
+	Forma.disco(musa, -0.021, 0.091, 0.017, latao).scale.z *= 1.13
 	for chave in [&"Rosto", &"Orelhas", &"Cabelo", &"Pescoco"]:
 		var local := Vector3(0, -0.583, 0.032) if chave == &"Pescoco" else Vector3.ZERO
 		Forma.modelo(musa, modelo.get_meta(chave), cachos if chave == &"Cabelo" else pedra, local)
-	Forma.esfera(musa, Vector3(0, 0.249, 0.018), 0.137, cachos).scale = Vector3(1.0, 0.544, 1.047)
-	Forma.disco(musa, 0.255, 0.14, 0.015, latao).scale.z = 1.1
+	Forma.esfera(musa, Vector3(0, 0.249, 0.018), 0.137, cachos).scale *= Vector3(1.0, 0.544, 1.047)
+	Forma.disco(musa, 0.255, 0.14, 0.015, latao).scale.z *= 1.1
 	Forma.caixa(musa, Vector3(0, 0.254, -0.157), Vector3(0.042, 0.042, 0.012), dourado).rotation.z = PI / 4
 	var sol := Forma.grupo(self, "Aurora", Vector3(-6.19, 1.134, -4.768))
 	sol.rotation.x = PI * 0.5
@@ -352,11 +361,11 @@ func _laje(material: Material, y: float, x: float, z: float, espessura: float) -
 	for lado in [-1, 1]:
 		var borda: float = b.x + lado * raio
 		Forma.caixa(
-			self, Vector3((lado * x + borda) * 0.5, -y, 0), Vector3(x - lado * borda, espessura, 2.0 * z), material
+			_original, Vector3((lado * x + borda) * 0.5, -y, 0), Vector3(x - lado * borda, espessura, 2.0 * z), material
 		)
 	for trecho in [Vector2(-z, b.z - raio), Vector2(b.z + raio, d.z - raio), Vector2(d.z + raio, z)]:
 		var meio := Vector3(b.x, -y, (trecho.x + trecho.y) * 0.5)
-		Forma.caixa(self, meio, Vector3(raio * 2, espessura, trecho.y - trecho.x), material)
+		Forma.caixa(_original, meio, Vector3(raio * 2, espessura, trecho.y - trecho.x), material)
 
 
 func _deposito() -> void:
@@ -393,10 +402,13 @@ func _deposito() -> void:
 
 func abrir_duto(inicio: String = "", u := 0.0) -> void:
 	for quadro in grades.get_children():
-		var t := u if quadro.name == inicio else 1.0 - u
-		var abertura := smoothstep(0.024, 0.139, t) * (1.0 - smoothstep(0.374, 0.541, t))
+		var entrada := quadro.name == inicio
+		var t := u if entrada else 1.0 - u
+		var abrir := smoothstep(0.035, 0.139, t) if entrada else smoothstep(0.094, 0.206, t)
+		var curso := abrir * (1.0 - smoothstep(0.364, 0.496, t))
 		for folha in quadro.get_children():
-			folha.scale.x = 1.0 - 0.91 * abertura
+			folha.position.y = 0.022 - 0.044 * smoothstep(0.0, 0.136, curso)
+			folha.position.x = signf(folha.position.x) * (0.538 + 0.517 * smoothstep(0.104, 1.0, curso))
 
 
 func _quadros() -> void:
@@ -490,7 +502,7 @@ func _fonte() -> void:
 				jatos.set_uv(Vector2(v, u + i * 0.361))
 				jatos.add_vertex(centro + largura * ((v - 0.5) * (0.05 - 0.016 * u)))
 		var bolha := Forma.esfera(b, radial * 0.899 + Vector3.UP * 0.407, 0.058, corrente)
-		bolha.scale = Vector3(1.0, 0.44, 1.0)
+		bolha.scale *= Vector3(1.0, 0.44, 1.0)
 	Forma.modelo(b, jatos.commit(), corrente, Vector3.ZERO).cast_shadow = (
 		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	)

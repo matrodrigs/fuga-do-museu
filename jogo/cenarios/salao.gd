@@ -215,7 +215,7 @@ func _harpa() -> void:
 	p.scale *= 1.12
 	Forma.sombra(p, Vector3.UP * 0.007, Vector2(2.09, 0.974), 0.87)
 	for f in [[0.049, 0.852, 0.075, madeira], [0.118, 0.838, 0.066, latao], [0.171, 0.773, 0.061, laca]]:
-		Forma.disco(p, f[0], f[1], f[2], f[3]).scale.z = 0.44
+		Forma.disco(p, f[0], f[1], f[2], f[3]).scale.z *= 0.44
 	var coluna := Forma.grupo(p, "Coluna", Vector3(0.548, 0, 0))
 	Forma.disco(coluna, 1.062, 0.071, 1.788, latao, 10)
 	for h in [0.213, 0.286, 1.736, 1.826, 1.962]:
@@ -276,12 +276,12 @@ func _poltrona(pos: Vector3, angulo: float) -> void:
 		for z in [-0.202, 0.196]:
 			Forma.caixa(p, Vector3(s * 0.261, 0.138, z), Vector3(0.073, 0.271, 0.077), bronze)
 		Forma.caixa(p, Vector3(s * 0.358, 0.397, 0), Vector3(0.13, 0.385, 0.684), madeira)
-		Forma.esfera(p, Vector3(s * 0.353, 0.576, 0), 0.09, rubi).scale.z = 4.09
+		Forma.esfera(p, Vector3(s * 0.353, 0.576, 0), 0.09, rubi).scale.z *= 4.09
 		Forma.caixa(p, Vector3(s * 0.357, 0.528, 0), Vector3(0.148, 0.038, 0.697), latao)
 	Forma.caixa(p, Vector3.UP * 0.256, Vector3(0.699, 0.12, 0.637), madeira)
-	Forma.esfera(p, Vector3.UP * 0.373, 0.374, rubi).scale = Vector3(1, 0.307, 0.954)
+	Forma.esfera(p, Vector3.UP * 0.373, 0.374, rubi).scale *= Vector3(1, 0.307, 0.954)
 	Forma.caixa(p, Vector3(0, 0.564, -0.316), Vector3(0.69, 0.563, 0.142), madeira)
-	Forma.esfera(p, Vector3(0, 0.792, -0.342), 0.41, madeira).scale = Vector3(0.968, 0.551, 0.34)
+	Forma.esfera(p, Vector3(0, 0.792, -0.342), 0.41, madeira).scale *= Vector3(0.968, 0.551, 0.34)
 	var filete: Array = []
 	for j in 19:
 		var a := PI * j / 18.0
@@ -295,7 +295,7 @@ func _poltrona(pos: Vector3, angulo: float) -> void:
 		var h := 0.603 - 0.014 * i * i
 		var v := Vector3(i * 0.126, h, -0.276)
 		var painel := Forma.esfera(p, v, 0.115, rubi)
-		painel.scale = Vector3(0.941, 3.426, 1.126)
+		painel.scale *= Vector3(0.941, 3.426, 1.126)
 		painel.rotation.z = -i * 0.054
 		Forma.esfera(p, v + Vector3(0, 0.084, 0.131), 0.022, ouro)
 

@@ -3,6 +3,7 @@ render_mode unshaded, cull_disabled;
 
 uniform bool eclipse = false;
 uniform bool parcial = false;
+uniform float instante;
 varying vec3 astro;
 
 void vertex() {
@@ -39,7 +40,7 @@ float estrelas(vec2 p, float taxa) {
 	float n = aleatorio(id);
 	vec2 q = fract(p) - vec2(0.09) - vec2(n, fract(n * 23.1)) * 0.82;
 	float ponto = 1.0 - smoothstep(0.01, taxa, length(q));
-	return ponto * (0.56 + 0.34 * sin(TIME * 1.107 + 61.0 * n)) * step(0.475, n);
+	return ponto * (0.56 + 0.34 * sin(instante * 1.107 + 61.0 * n)) * step(0.475, n);
 }
 
 vec3 luar(vec2 p, vec3 fundo) {
@@ -55,7 +56,7 @@ vec3 luar(vec2 p, vec3 fundo) {
 vec3 coroa(vec2 p, vec3 fundo) {
 	float r = length(p);
 	float angulo = atan(p.y, p.x);
-	float veios = ruido(15.9 * p / max(r, 0.3) + 0.079 * TIME);
+	float veios = ruido(15.9 * p / max(r, 0.3) + 0.079 * instante);
 	float raios = pow(abs(sin(37.0 * angulo + 8.066 * veios)), 12.0);
 	float t = abs(r - 1.0);
 	vec3 fogo = vec3(1.0, 0.471, 0.161) * (0.643 + 0.431 * veios);
@@ -84,13 +85,13 @@ void fragment() {
 	}
 	vec3 base = mix(cima, baixo, faixa);
 	float via = exp(-0.553 * abs(p.y - 2.179 - p.x * 0.449));
-	float nebulosa = nuvem(p * vec2(0.83, 1.981) + vec2(0.007, 0.0) * TIME);
+	float nebulosa = nuvem(p * vec2(0.83, 1.981) + vec2(0.007, 0.0) * instante);
 	vec3 violeta = eclipse ? vec3(0.475, 0.131, 0.123) : vec3(0.293, 0.164, 0.488);
 	base += violeta * via * (nebulosa - 0.123) + 0.223 * pow(nebulosa, 4.0);
 	base += vec3(0.77, 0.872, 1.0) * (estrelas(p * 4.45, 0.083) + estrelas(p * 9.86, 0.138) * 0.642);
 	vec2 raio = VERTEX.xy * (astro.z / VERTEX.z) - astro.xy;
 	base = eclipse ? coroa(raio / 0.813, base) : luar(raio / 0.593, base);
-	float nevoa = nuvem(vec2(p.x * 0.531 + TIME * 0.023, p.y * 3.817));
+	float nevoa = nuvem(vec2(p.x * 0.531 + instante * 0.023, p.y * 3.817));
 	float nuvens = smoothstep(0.543, 0.89, nevoa) * (1.0 - smoothstep(0.689, 1.651, p.y));
 	vec3 cor = eclipse ? vec3(1.0, 0.62, 0.21) : vec3(0.411, 0.611, 0.827);
 	base = mix(base, cor, nuvens * 0.81);

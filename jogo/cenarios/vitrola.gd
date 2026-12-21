@@ -3,12 +3,14 @@ extends Node3D
 const Mapa = preload("res://logica/mapa.gd")
 const Forma = preload("res://geometria/formas.gd")
 const Malha = preload("res://geometria/malha.gd")
+const Pulso = preload("res://cenarios/pulso.gd")
 
 var disco: Node3D
 var braco: Node3D
 var boca := Vector3.ZERO
 var ecos: Array[Node3D] = []
 var teclas: Dictionary[String, Node3D] = {}
+var _pulsos: Dictionary[String, Pulso] = {}
 var _marcas: Array[MeshInstance3D] = []
 var _luz: OmniLight3D
 var _ouro := Forma.material("ffcc72", 0.53, 0.29, 0.28)
@@ -22,7 +24,7 @@ var _neon := Forma.material("51daff", 0.07, 0.62, 0.61)
 var _tocando := 0
 var _tempo := 0.0
 var _giro := 0.0
-var _pulso := 0.0
+var _sulco := 0.0
 var _aperto := ""
 
 
@@ -33,7 +35,20 @@ func montar(mapa: Mapa) -> void:
 	_gabinete(movel, mapa.duracao_eco)
 	_campana(movel)
 	for k in mapa.notas:
-		_teclado(k, mapa.posicoes[k])
+		var de: Vector3 = mapa.posicoes[k]
+		_teclado(k, de)
+		var caminho := PackedVector3Array([de])
+		if k == "A":
+			caminho.append(Vector3(-3.586, 0.0, -2.197))
+		elif de.x < 0:
+			caminho.append(Vector3(-5.51, 0, 0.0))
+			caminho.append(Vector3(-5.32, 0, -2.18))
+		else:
+			caminho.append(Vector3(3.19, 0, -2.48))
+			caminho.append(Vector3(-3.72, 0, -2.47))
+		caminho.append(base)
+		_pulsos[k] = Pulso.new(k, caminho)
+		add_child(_pulsos[k])
 	var moveis: Array = [disco, braco]
 	moveis.append_array(teclas.values())
 	moveis.append_array(_marcas)
@@ -70,7 +85,7 @@ func _gabinete(pai: Node3D, turnos: int) -> void:
 		aro.position = pos
 		aro.rotation.x = PI * 0.5
 		var conta := Forma.esfera(pai, pos + Vector3.BACK * 0.013, 0.064, _azul)
-		conta.scale.z = 0.62
+		conta.scale.z *= 0.62
 		_marcas.append(conta)
 	disco = Forma.grupo(pai, "Disco", Vector3(0.163, 0.904, 0.073))
 	for item in [
@@ -175,7 +190,7 @@ func _teclado(k: String, pos: Vector3) -> void:
 		var x := 0.128 * s
 		var z := -0.036 * s
 		var nota := Forma.esfera(p, Vector3(x - 0.035, 0.036, z + 0.131), 0.091, _azul)
-		nota.scale = Vector3(1.14, 0.061, 0.828)
+		nota.scale *= Vector3(1.14, 0.061, 0.828)
 		nota.rotation.y = 0.386
 		Forma.caixa(p, Vector3(x + 0.042, 0.035, z - 0.022), Vector3(0.043, 0.01, 0.283), _azul)
 	Forma.caixa(p, Vector3(0.042, 0.035, -0.152), Vector3(0.311, 0.011, 0.082), _azul).rotation.y = 0.276
@@ -199,21 +214,33 @@ func _ondas() -> void:
 
 func repor(restam: int) -> void:
 	_tempo = 0.0
-	_pulso = 0.0
 	_aperto = ""
 	compasso(restam)
 	_giro = 1.0 if restam > 0 else 0.0
+	_sulco = _posicao_agulha()
 	disco.rotation.y = 0
-	for aro in teclas.values():
-		aro.rotation.y = 0.0
+	for k in teclas:
+		teclas[k].rotation.y = 0.0
+		teclas[k].position.y = 0.0
+		_pulsos[k].hide()
 	atualizar(0.0, 0.0)
 
 
-func tocar(k: String, turnos: int) -> void:
+func tocar(k: String, turnos: int, desde := 0.0) -> void:
 	_aperto = k
-	_pulso = 1.0
-	_tempo = 0.0
+	_tempo = desde
 	compasso(turnos)
+
+
+func _posicao_agulha() -> float:
+	return float(_marcas.size() - _tocando) / (_marcas.size() - 1) if _tocando else 0.0
+
+
+func apresentar(t: float) -> void:
+	disco.rotation.y = TAU * pow(maxf(0.0, 1.0 - t / 2.15), 2.0)
+	braco.position.y = 0.87 + 0.044 * smoothstep(0.47, 0.63, t)
+	braco.rotation.y = lerpf(-0.38, 0.17, smoothstep(0.63, 1.23, t))
+	_luz.light_energy += 0.56 * (1.0 - smoothstep(0.61, 1.64, t))
 
 
 func compasso(restam: int) -> void:
@@ -224,17 +251,23 @@ func compasso(restam: int) -> void:
 
 
 func atualizar(t: float, delta: float) -> void:
-	_tempo += delta
+	_tempo += delta if _aperto == "" else maxf(0.0, delta)
 	_giro = move_toward(_giro, 1.0 if _tocando else 0.0, absf(delta) * 3.71)
-	_pulso = maxf(0.0, _pulso - absf(delta) * 1.176)
+	_sulco = move_toward(_sulco, _posicao_agulha(), absf(delta) * 1.56)
 	disco.rotation.y -= _giro * delta * 5.72
-	braco.rotation.y = 0.105 - 0.493 * smoothstep(0.0, 0.79, _giro)
-	braco.position.y = 0.87 + 0.044 * (1.0 - smoothstep(0.79, 1.0, _giro))
-	_azul.emission_energy_multiplier = 0.572 + 0.145 * sin(2.68 * t) + 1.22 * sin(PI * _pulso)
+	braco.rotation.y = lerpf(0.17, -0.078 - 0.322 * _sulco, smoothstep(0.0, 0.68, _giro))
+	braco.position.y = 0.87 + 0.044 * (1.0 - smoothstep(0.68, 1.0, _giro))
+	_azul.emission_energy_multiplier = 0.572 + 0.145 * sin(2.68 * t)
 	_luz.light_energy = 0.257 + (0.49 + 0.23 * sin(6.02 * _tempo)) * _giro
 	if _aperto != "":
-		teclas[_aperto].rotation.y = smoothstep(0.0, 1.0, 1.0 - _pulso) * TAU / 4.0
-		if _pulso <= 0.0:
+		var pulso := _pulsos[_aperto]
+		pulso.propagar(_tempo, Color("71deff"))
+		var pressao := smoothstep(0.0, 0.08, _tempo) * (1.0 - smoothstep(0.23, 0.48, _tempo))
+		teclas[_aperto].position.y = -0.007 * pressao
+		teclas[_aperto].rotation.y = smoothstep(0.0, 0.85, _tempo) * TAU / 4.0
+		_azul.emission_energy_multiplier += 1.22 * pressao
+		_luz.light_energy += 1.83 * sin(PI * smoothstep(pulso.duracao - 0.073, 0.76, _tempo))
+		if _tempo >= 0.85:
 			_aperto = ""
 	for i in _tocando:
 		var onda := sin(_tempo * 6.02 - i * 1.04)

@@ -9,6 +9,15 @@ var laca := Forma.material("173347", 0.25, 0.33)
 var opala := Forma.material("e6c58a", 0.12, 0.48, 0.32)
 var veludo := Forma.material("73152a", 0.04, 0.75, 0.025)
 var segundos := Node3D.new()
+var tempo := 0.0
+
+
+func avancar(delta: float) -> void:
+	tempo += delta
+	var t := tempo + 22.56
+	var fase := fposmod(t, 1.0)
+	var salto := smoothstep(0.0, 0.068, fase) + 0.091 * sin(PI * smoothstep(0.017, 0.136, fase))
+	segundos.rotation.z = -TAU * (floorf(t) + salto) / 60.0
 
 
 func montar() -> void:
@@ -95,20 +104,5 @@ func _cercado() -> void:
 	var postes: Array[Vector3] = []
 	for s in [-1, 1]:
 		for z in [-1.34, 0.0, 1.34]:
-			var p := Vector3(s * 0.794, 0, z * s)
-			postes.append(p + Vector3.UP * 0.589)
-			var poste := Forma.grupo(self, "Baliza", p)
-			Forma.disco(poste, 0.072, 0.12, 0.076, bronze, 16)
-			Forma.disco(poste, 0.117, 0.091, 0.029, ouro, 16)
-			Forma.disco(poste, 0.371, 0.031, 0.518, ouro, 12)
-			Forma.disco(poste, 0.58, 0.058, 0.044, bronze, 12)
-			Forma.esfera(poste, Vector3.UP * 0.655, 0.079, ouro)
-	for i in postes.size():
-		var inicio := postes[i - 1]
-		var fim := postes[i]
-		var anterior := inicio
-		for j in range(1, 13):
-			var u := j / 12.0
-			var ponto := inicio.lerp(fim, u) + Vector3.DOWN * (0.812 * u * (1.0 - u))
-			Forma.haste(self, anterior, ponto, 0.044, veludo)
-			anterior = ponto
+			postes.append(Vector3(s * 0.794, 0, z * s))
+	Forma.cordao(self, postes, bronze, ouro, veludo, true)

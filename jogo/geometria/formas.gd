@@ -1,5 +1,9 @@
 extends RefCounted
 
+static var _cubo := BoxMesh.new()
+static var _cilindros: Dictionary[int, CylinderMesh] = {}
+static var _esferas: Dictionary[int, SphereMesh] = {}
+
 
 static func material(
 	cor: String, metal: float = 0.0, rugosidade: float = 0.6, brilho: float = 0.0
@@ -23,41 +27,42 @@ static func grupo(pai: Node, titulo: String, local: Vector3) -> Node3D:
 	return objeto
 
 
-static func modelo(pai: Node3D, malha: Mesh, acabamento: Material, local: Vector3) -> MeshInstance3D:
+static func modelo(
+	pai: Node3D, malha: Mesh, acabamento: Material, local: Vector3, escala := Vector3.ONE
+) -> MeshInstance3D:
 	var objeto := MeshInstance3D.new()
 	objeto.mesh = malha
 	objeto.material_override = acabamento
-	objeto.position = local
+	objeto.transform = Transform3D(Basis.from_scale(escala), local)
 	pai.add_child(objeto)
 	return objeto
 
 
 static func caixa(pai: Node3D, centro: Vector3, tamanho: Vector3, acabamento: Material) -> MeshInstance3D:
-	var malha := BoxMesh.new()
-	malha.size = tamanho
-	return modelo(pai, malha, acabamento, centro)
+	return modelo(pai, _cubo, acabamento, centro, tamanho)
 
 
 static func disco(
 	pai: Node3D, altura: float, raio: float, espessura: float, acabamento: Material, lados: int = 48
 ) -> MeshInstance3D:
-	var malha := CylinderMesh.new()
-	malha.radial_segments = lados
-	malha.rings = 0
-	malha.top_radius = raio
-	malha.bottom_radius = raio
-	malha.height = espessura
-	return modelo(pai, malha, acabamento, Vector3.UP * altura)
+	if lados not in _cilindros:
+		var base := CylinderMesh.new()
+		base.radial_segments = lados
+		base.rings = 0
+		base.height = 1.0
+		_cilindros[lados] = base
+	var tamanho := Vector3(raio * 2.0, espessura, raio * 2.0)
+	return modelo(pai, _cilindros[lados], acabamento, Vector3.UP * altura, tamanho)
 
 
 static func esfera(pai: Node3D, centro: Vector3, raio: float, acabamento: Material) -> MeshInstance3D:
-	var malha := SphereMesh.new()
-	malha.radius = raio
-	malha.height = 2.0 * raio
-	var pequena := raio < 0.059
-	malha.radial_segments = 12 if pequena else 20
-	malha.rings = 5 if pequena else 10
-	return modelo(pai, malha, acabamento, centro)
+	var lados := 12 if raio < 0.059 else 20
+	if lados not in _esferas:
+		var base := SphereMesh.new()
+		base.radial_segments = lados
+		base.rings = 5 if lados == 12 else 10
+		_esferas[lados] = base
+	return modelo(pai, _esferas[lados], acabamento, centro, Vector3.ONE * raio * 2.0)
 
 
 static func haste(pai: Node3D, a: Vector3, b: Vector3, largura: float, acabamento: Material) -> void:
@@ -102,53 +107,51 @@ static func agrupar(raiz: Node3D, moveis: Array = []) -> void:
 			continue
 		if not moveis.is_empty() and moveis.any(func(pai): return pai == m or pai.is_ancestor_of(m)):
 			continue
-		if m.mesh is CylinderMesh and m.mesh.top_radius != m.mesh.bottom_radius:
-			continue
-		var tipo := m.mesh.get_class()
-		var lados: int = 0 if m.mesh is BoxMesh else m.mesh.radial_segments
-		var chave := [tipo, m.material_override, lados, m.cast_shadow]
+		var chave := [m.mesh, m.material_override, m.cast_shadow]
 		if not lotes.has(chave):
 			lotes[chave] = []
 		lotes[chave].append(m)
 	for grupo in lotes.values():
-		if grupo.size() < 4:
+		if grupo.size() < 2:
 			continue
 		var multi := MultiMesh.new()
 		multi.transform_format = MultiMesh.TRANSFORM_3D
 		var amostra: MeshInstance3D = grupo[0]
 		var acabamento := amostra.material_override
 		var sombras := amostra.cast_shadow
-		if amostra.mesh is BoxMesh:
-			multi.mesh = BoxMesh.new()
-		elif amostra.mesh is SphereMesh:
-			var esfera_base := SphereMesh.new()
-			esfera_base.radial_segments = amostra.mesh.radial_segments
-			esfera_base.rings = amostra.mesh.rings
-			multi.mesh = esfera_base
-		else:
-			var base := CylinderMesh.new()
-			base.radial_segments = amostra.mesh.radial_segments
-			base.rings = 0
-			base.height = 1.0
-			multi.mesh = base
+		multi.mesh = amostra.mesh
 		multi.instance_count = grupo.size()
 		for i in grupo.size():
 			var p: MeshInstance3D = grupo[i]
-			var t: Transform3D = inversa * p.global_transform
-			var s := Vector3.ONE
-			if p.mesh is BoxMesh:
-				s = p.mesh.size
-			elif p.mesh is SphereMesh:
-				s = Vector3.ONE * p.mesh.radius * 2.0
-			else:
-				s = Vector3(p.mesh.top_radius * 2.0, p.mesh.height, p.mesh.top_radius * 2.0)
-			multi.set_instance_transform(i, t.scaled_local(s))
+			multi.set_instance_transform(i, inversa * p.global_transform)
 			p.free()
 		var lote := MultiMeshInstance3D.new()
 		lote.cast_shadow = sombras
 		lote.material_override = acabamento
 		lote.multimesh = multi
 		raiz.add_child(lote)
+
+
+static func cordao(
+	pai: Node3D, pontos: Array[Vector3], bronze: Material, ouro: Material, veludo: Material, fechado := false
+) -> void:
+	for i in pontos.size():
+		var poste := grupo(pai, "Baliza", pontos[i])
+		disco(poste, 0.072, 0.12, 0.076, bronze, 16)
+		disco(poste, 0.117, 0.091, 0.029, ouro, 16)
+		disco(poste, 0.371, 0.031, 0.518, ouro, 12)
+		disco(poste, 0.58, 0.058, 0.044, bronze, 12)
+		esfera(poste, Vector3.UP * 0.655, 0.079, ouro)
+		if i == 0 and not fechado:
+			continue
+		var inicio := pontos[i - 1] + Vector3.UP * 0.589
+		var fim := pontos[i] + Vector3.UP * 0.589
+		var anterior := inicio
+		for j in range(1, 13):
+			var u := j / 12.0
+			var ponto := inicio.lerp(fim, u) + Vector3.DOWN * (0.812 * u * (1.0 - u))
+			haste(pai, anterior, ponto, 0.044, veludo)
+			anterior = ponto
 
 
 static func pedestal(

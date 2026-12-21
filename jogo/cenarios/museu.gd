@@ -8,11 +8,14 @@ const Ala = preload("res://cenarios/ala.gd")
 const Jardim = preload("res://cenarios/jardim.gd")
 const Salao = preload("res://cenarios/salao.gd")
 const Observatorio = preload("res://cenarios/observatorio.gd")
+const Vigilia = preload("res://cenarios/vigilia.gd")
 
 var galeria := Galeria.new()
 var vitrine := Vitrine.new()
 var foco := SpotLight3D.new()
 var portao: Node3D
+var fecho: Node3D
+var _sinal := Forma.material("ffbc5c", 0.22, 0.43, 0.25)
 var batente: Node3D
 var luz_saida: OmniLight3D
 var parede_saida := Node3D.new()
@@ -56,9 +59,13 @@ func preparar(mapa: Mapa) -> void:
 	elif mapa.ponte:
 		painel.albedo_color = Color("162344")
 		lambril.albedo_color = Color("0c1128")
-	if galeria.visible or ala != null:
+	if ala != null:
 		return
 	match mapa.nivel:
+		Mapa.PRIMEIRA, Mapa.TROCA:
+			return
+		Mapa.VIGILIA:
+			ala = Vigilia.new()
 		Mapa.JARDIM:
 			ala = Jardim.new()
 		Mapa.ECOS:
@@ -74,7 +81,7 @@ func repor(e: Dictionary, aberta: bool) -> void:
 	galeria.abrir_duto()
 	saida_aberta = aberta
 	batente.rotation.y = -1.41 if aberta else 0.0
-	portao.position.y = -0.68 if e.abrindo != "" else 0.0
+	abrir_passagem(float(e.abrindo != ""))
 	if ala != null:
 		ala.repor(e)
 
@@ -91,6 +98,7 @@ func _iluminar(camera: Camera3D) -> void:
 	luar.light_color = Color("ffe4bc")
 	luar.light_energy = 0.73
 	luar.shadow_enabled = true
+	luar.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	luar.directional_shadow_max_distance = 44.0
 	add_child(luar)
 	luar.rotation_degrees = Vector3(-49, -39, 0)
@@ -100,6 +108,7 @@ func _iluminar(camera: Camera3D) -> void:
 	foco.spot_range = 6.1
 	foco.spot_attenuation = 0.62
 	foco.shadow_enabled = true
+	foco.shadow_caster_mask = 2
 	foco.shadow_bias = 0.12
 	add_child(foco)
 	foco.position = Vector3(-0.35, 4.7, -2.95)
@@ -134,13 +143,26 @@ func _barreira() -> void:
 	for s in [-1.0, 1.0]:
 		var p := Forma.grupo(barreira, "Mecanismo", Vector3(1.14 * s, 0, -1.49))
 		Forma.pedestal(p, 0.23, 0.65, galeria.verde, galeria.fundo, galeria.latao)
-		Forma.esfera(p, Vector3.UP * 0.68, 0.092, galeria.dourado)
+		Forma.esfera(p, Vector3.UP * 0.68, 0.092, _sinal)
 	for y in [0.1, 0.57]:
 		Forma.caixa(portao, Vector3(0, y, 0), Vector3(2.12, 0.037, 0.05), galeria.latao)
 	for i in range(-5, 6):
 		Forma.caixa(portao, Vector3(0.182 * i, 0.35, 0), Vector3(0.019, 0.46, 0.019), galeria.latao)
-	Forma.caixa(portao, Vector3(0, 0.37, 0), Vector3(0.32, 0.32, 0.074), galeria.dourado).rotation.z = PI / 4
-	Forma.caixa(portao, Vector3(0, 0.37, 0.04), Vector3(0.26, 0.26, 0.018), galeria.escuro).rotation.z = PI / 4
+	fecho = Forma.grupo(portao, "Medalhão", Vector3.UP * 0.37)
+	Forma.caixa(fecho, Vector3.ZERO, Vector3(0.32, 0.32, 0.074), galeria.dourado)
+	Forma.caixa(fecho, Vector3.ZERO, Vector3(0.26, 0.26, 0.092), galeria.escuro)
+	for s in [-1.0, 1.0]:
+		Forma.caixa(fecho, Vector3(0, 0, 0.052 * s), Vector3(0.19, 0.037, 0.019), _sinal).rotation.z = PI / 4
+		Forma.esfera(fecho, Vector3(0, 0, 0.048 * s), 0.053, _sinal)
+	Forma.agrupar(portao, [fecho])
+	Forma.agrupar(fecho)
+
+
+func abrir_passagem(u: float) -> void:
+	var girar := smoothstep(0.0, 0.43, u)
+	fecho.rotation.z = PI / 4 + PI / 2 * girar
+	_sinal.emission_energy_multiplier = 0.21 + 2.4 * girar - 1.81 * smoothstep(0.54, 1.0, u)
+	portao.position.y = -0.68 * smoothstep(0.35, 1.0, u)
 
 
 func _porta() -> void:
@@ -176,13 +198,15 @@ func _porta() -> void:
 	luz_saida = Forma.luz(self, Vector3(7.6, 1.96, 0.98), Color("63ffd3"), 0.32, 3.52)
 
 
-func atualizar(t: float, delta: float, aberta: bool, voltando: bool) -> void:
+func atualizar(t: float, delta: float, voltando: bool) -> void:
+	if galeria.visible:
+		galeria.agua.set_shader_parameter("instante", t)
+		galeria.corrente.set_shader_parameter("instante", t)
 	if galeria.relogio.visible:
-		galeria.relogio.segundos.rotation.z = -TAU * (t + 23.0) / 60.0
+		galeria.relogio.avancar(-delta if voltando else delta)
 	vitrine.atualizar(t)
 	foco.light_energy = lerpf(foco.light_energy, 2.37 if vitrine.joia.visible else 0.48, 1.0 - exp(-delta * 4.9))
 	if not voltando:
-		portao.position.y = move_toward(portao.position.y, -0.68 if aberta else 0.0, delta * 3.0)
 		batente.rotation.y = move_toward(batente.rotation.y, -1.41 if saida_aberta else 0.0, delta * 1.76)
 	luz_saida.light_energy = 1.95 + 0.21 * sin(t * 3.0) if saida_aberta else 0.34
 	if ala != null:

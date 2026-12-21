@@ -18,6 +18,11 @@ func _decorar() -> void:
 	folhas = null
 
 
+func atualizar(t: float, delta: float) -> void:
+	super.atualizar(t, delta)
+	lago.set_shader_parameter("instante", t)
+
+
 func _estufa() -> void:
 	var panorama := Sprite3D.new()
 	panorama.texture = preload("res://arte/guanabara.png")

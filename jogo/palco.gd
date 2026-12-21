@@ -650,10 +650,7 @@ func _process(dt: float) -> void:
 			desfecho.rodar(tempo_modo)
 		elif not abertura:
 			_observar(delta)
-		var abre: bool = partida.estado.abrindo != ""
-		if acao != null:
-			abre = abre or acao.usa_porta
-		sala.atualizar(tempo, delta, abre, voltando)
+		sala.atualizar(tempo, delta, voltando)
 		_direcionar(alvo_luz)
 	if modo != "grafos":
 		hud.queue_redraw()

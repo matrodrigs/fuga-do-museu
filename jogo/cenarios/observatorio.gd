@@ -7,6 +7,7 @@ var minuto: Node3D
 var hora: Node3D
 var planetas: Array[Node3D] = []
 var globo: MeshInstance3D
+var ceu := ShaderMaterial.new()
 
 
 func _decorar() -> void:
@@ -30,7 +31,6 @@ func _decorar() -> void:
 func _cupula() -> void:
 	var vidro := QuadMesh.new()
 	vidro.size = Vector2(17.37, 4.83)
-	var ceu := ShaderMaterial.new()
 	ceu.shader = preload("res://materiais/ceu.gdshader")
 	ceu.set_shader_parameter("eclipse", eclipse)
 	ceu.set_shader_parameter("parcial", nivel == Mapa.CONTRATEMPO)
@@ -119,8 +119,8 @@ func _luneta() -> void:
 	for i in 8:
 		Forma.disco(tubo, -0.468 + 0.034 * i, 0.168, 0.012, ouro, 24)
 	for s: float in [-1.0, 1.0]:
-		Forma.esfera(pe, Vector3(0, 1.471, s * 0.184), 0.147, ouro).scale.z = 0.541
-		Forma.esfera(pe, Vector3(0, 1.471, s * 0.251), 0.082, sombra).scale.z = 0.49
+		Forma.esfera(pe, Vector3(0, 1.471, s * 0.184), 0.147, ouro).scale.z *= 0.541
+		Forma.esfera(pe, Vector3(0, 1.471, s * 0.251), 0.082, sombra).scale.z *= 0.49
 	Forma.luz(self, pe.position + Vector3(-0.231, 2.163, 1.114), Color("ffd18b"), 1.047, 3.04)
 
 
@@ -134,6 +134,7 @@ func montar(mapa: Mapa) -> void:
 
 func atualizar(t: float, delta: float) -> void:
 	super.atualizar(t, delta)
+	ceu.set_shader_parameter("instante", t)
 	if eclipse:
 		minuto.rotation.y = -t * TAU / 60.0
 		hora.rotation.y = PI * 0.34 - t * TAU / 720.0

@@ -3,6 +3,7 @@ extends Node3D
 const Mapa = preload("res://logica/mapa.gd")
 const Forma = preload("res://geometria/formas.gd")
 const Malha = preload("res://geometria/malha.gd")
+const Pulso = preload("res://cenarios/pulso.gd")
 const RECUO := 1.41
 
 var grades: Array[Node3D] = []
@@ -13,7 +14,8 @@ var _rosa := Forma.material("f5646c", 0.17, 0.29, 0.61)
 var _gema := Forma.material("ffc692", 0.11, 0.29, 0.92)
 var _cobre := Forma.material("702c34", 0.39, 0.3)
 var _verde := Forma.material("072c30", 0.31, 0.52)
-var _centelha := ShaderMaterial.new()
+var _centelhas: Dictionary[String, ShaderMaterial] = {}
+var _pulsos: Dictionary[String, Array] = {}
 var _reflexos: Array[MeshInstance3D] = []
 var _aberta := false
 var _ativada := ""
@@ -34,10 +36,7 @@ func montar(mapa: Mapa) -> void:
 		flores[k] = _camelia(base)
 		var pulso := Forma.halo(base, Vector3.UP * 0.065, Vector2.ONE * 2.56, Color.WHITE, 1.8)
 		pulso.rotation.x = -PI * 0.5
-		if _centelha.shader == null:
-			_centelha = pulso.material_override
-		else:
-			pulso.material_override = _centelha
+		_centelhas[k] = pulso.material_override
 	_grade(mapa.abre, mapa.posicoes)
 	_grade(mapa.fecha, mapa.posicoes)
 	for grade in grades:
@@ -45,7 +44,32 @@ func montar(mapa: Mapa) -> void:
 		var lume := Forma.halo(self, p + Vector3.UP * 0.71, Vector2.ONE * 2.19, Color.TRANSPARENT)
 		_reflexos.append(lume)
 	Forma.agrupar(self, grades + flores.values() + _reflexos)
+	for k in mapa.flores:
+		_pulsos[k] = []
+		for i in grades.size():
+			var fim: Vector3 = grades[i].get_parent().position
+			var faixa := Pulso.new(k + str(i), _canal(mapa.posicoes[k], fim, i))
+			_pulsos[k].append(faixa)
+			add_child(faixa)
 	repor(false)
+
+
+func _canal(de: Vector3, ate: Vector3, indice: int) -> PackedVector3Array:
+	if de.x > 0.0 and indice == 1:
+		return PackedVector3Array([de, Vector3(5.764, 0, 0.23), ate])
+	var pontos := PackedVector3Array([de])
+	var z := -2.57 if indice == 0 or de.z < 0.0 else 2.73
+	if absf(de.z - z) > 1.0:
+		var x := -0.73 if de.x == 0.0 else de.x
+		pontos.append(Vector3(x, 0, lerpf(de.z, z, 0.32)))
+		pontos.append(Vector3(x, 0, z * 0.84))
+	if indice == 1:
+		if de.z < 0.0:
+			pontos.append(Vector3(-3.27, 0, -2.34))
+		pontos.append(Vector3(3.94, 0, z))
+		pontos.append(Vector3(5.06, 0, lerpf(z, ate.z, 0.24)))
+	pontos.append(ate)
+	return pontos
 
 
 func _camelia(pai: Node3D) -> Node3D:
@@ -54,13 +78,13 @@ func _camelia(pai: Node3D) -> Node3D:
 		var ang := PI * i / 3
 		var p := Vector3(sin(ang), 0, cos(ang))
 		var elo := Forma.esfera(flor, p * 0.321, 0.233, _ouro)
-		elo.scale = Vector3(0.551, 0.042, 1.0)
+		elo.scale *= Vector3(0.551, 0.042, 1.0)
 		elo.rotation.y = ang
 		var petala := Forma.esfera(flor, p * 0.321 + Vector3.UP * 0.004, 0.214, _rosa)
-		petala.scale = Vector3(0.515, 0.052, 1.0)
+		petala.scale *= Vector3(0.515, 0.052, 1.0)
 		petala.rotation.y = ang
 		var nervo := Forma.esfera(flor, p * 0.276 + Vector3.UP * 0.014, 0.143, _gema)
-		nervo.scale = Vector3(0.169, 0.026, 1.0)
+		nervo.scale *= Vector3(0.169, 0.026, 1.0)
 		nervo.rotation.y = ang
 	Forma.disco(flor, 0.012, 0.148, 0.021, _cobre, 24)
 	Forma.disco(flor, 0.023, 0.107, 0.013, _gema, 24)
@@ -113,18 +137,18 @@ func _grade(trecho: String, posicoes: Dictionary) -> void:
 func repor(aberta: bool) -> void:
 	_tempo = 2.0
 	_aberta = aberta
-	for flor in flores.values():
-		flor.rotation.y = 0.0
+	for k in flores:
+		flores[k].rotation.y = 0.0
+		flores[k].position.y = 0.019
+		flores[k].scale.y = 1.0
+		_centelhas[k].set_shader_parameter("cor", Color.TRANSPARENT)
+		for pulso in _pulsos[k]:
+			pulso.hide()
 	_ativada = ""
-	_regular(float(aberta))
-	_centelha.set_shader_parameter("cor", Color.TRANSPARENT)
+	grades[0].position.y = -RECUO if aberta else 0.0
+	grades[1].position.y = 0.0 if aberta else -RECUO
 	for lume in _reflexos:
 		lume.hide()
-
-
-func _regular(valor: float) -> void:
-	grades[0].position.y = -RECUO * valor
-	grades[1].position.y = -RECUO * (1.0 - valor)
 
 
 func pisar(destino: String, aberta: bool, tempo := 0.0) -> void:
@@ -133,21 +157,39 @@ func pisar(destino: String, aberta: bool, tempo := 0.0) -> void:
 	_tempo = tempo
 
 
+func apresentar(t: float) -> void:
+	var erguer := smoothstep(0.163, 0.93, t)
+	grades[0].position.y = -RECUO * (1.0 - erguer) + 0.026 * sin(PI * smoothstep(0.79, 1.07, t))
+	var giro := smoothstep(0.81, 1.55, t)
+	flores.B.rotation.y = PI / 3.0 * giro
+	_rosa.emission_energy_multiplier += 1.61 * sin(PI * giro)
+
+
 func atualizar(t: float, delta: float) -> void:
 	_tempo += delta
 	var sinal := 0.5 + 0.5 * sin(2.72 * t)
 	var brilho := sin(PI * clampf(_tempo / 0.719, 0.0, 1.0))
-	_rosa.emission_energy_multiplier = 0.42 + 0.25 * sinal + 1.25 * brilho
-	_centelha.set_shader_parameter("cor", Color(1, 0.27, 0.29, 0.12 * sinal + 0.97 * brilho))
+	_rosa.emission_energy_multiplier = 0.42 + 0.25 * sinal
+	for k in _centelhas:
+		var energia := 0.12 * sinal + (1.24 * brilho if k == _ativada else 0.0)
+		_centelhas[k].set_shader_parameter("cor", Color(1, 0.27, 0.29, energia))
 	if _ativada.is_empty():
 		return
-	var u := smoothstep(0.106, 0.56, _tempo)
 	for i in _reflexos.size():
-		var cor := Color("ff7979") if i == int(_aberta) else Color("92ffd8")
+		var pulso: Pulso = _pulsos[_ativada][i]
+		var abre := i != int(_aberta)
+		var cor := Color("92ffd8") if abre else Color("ff7979")
+		pulso.propagar(_tempo, cor)
+		var u := 0.026 * smoothstep(0.08, 0.16, _tempo)
+		u += 0.974 * smoothstep(-0.026, 0.30, _tempo - pulso.duracao)
+		grades[i].position.y = -RECUO * (u if abre else 1.0 - u)
 		_reflexos[i].visible = _tempo < 0.76
-		cor.a = 0.91 * sin(PI * smoothstep(0.03, 0.76, _tempo))
+		cor.a = 0.91 * sin(PI * smoothstep(pulso.duracao - 0.084, 0.76, _tempo))
 		_reflexos[i].material_override.set_shader_parameter("cor", cor)
-	_regular(u if _aberta else 1.0 - u)
-	flores[_ativada].rotation.y = PI / 3 * smoothstep(0.0, 0.53, _tempo)
+	var pressao := smoothstep(0.0, 0.11, _tempo) * (1.0 - smoothstep(0.22, 0.54, _tempo))
+	var flor := flores[_ativada]
+	flor.position.y = 0.019 - 0.012 * pressao
+	flor.scale.y = 1.0 - 0.28 * pressao
+	flor.rotation.y = PI / 3 * smoothstep(0.0, 0.53, _tempo)
 	if _tempo >= 0.76:
 		_ativada = ""

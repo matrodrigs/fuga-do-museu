@@ -1,15 +1,16 @@
 shader_type spatial;
 
+uniform float instante;
 varying vec2 posicao;
 
 void vertex() {
-	posicao = VERTEX.xz;
+	posicao = VERTEX.xz * 2.0;
 }
 
 void fragment() {
-	vec2 p = posicao / 1.26;
+	vec2 p = posicao;
 	float d = length(p);
-	float t = TIME * 0.86;
+	float t = instante * 0.86;
 	float onda = 0.45 * sin(13.0 * p.y + t) + 0.32 * cos(7.4 * p.x + 3.7 * p.y + t);
 	float arco = sin(length(p - vec2(0.21, -0.18)) * 33.0 - t * 3.0 + onda);
 	float luz = sin(47.0 * p.y + t + 9.5 * onda + 0.51 * arco);

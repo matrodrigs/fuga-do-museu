@@ -3,7 +3,8 @@ extends Node3D
 const Forma = preload("res://geometria/formas.gd")
 const Malha = preload("res://geometria/malha.gd")
 const TEMPO := 0.524
-const RAIO := 2.061
+const PREPARO := 0.36
+const RAIO := preload("res://logica/mapa.gd").RAIO_PONTE
 
 var passarela := Node3D.new()
 var _roda := Node3D.new()
@@ -29,7 +30,7 @@ func montar() -> void:
 		_travessia(lado)
 	Forma.agrupar(passarela)
 	Forma.agrupar(_roda)
-	girar(0, 0.0)
+	girar(0)
 
 
 func _poco() -> void:
@@ -56,7 +57,7 @@ func _poco() -> void:
 		Forma.caixa(self, p, Vector3(0.095, 0.312, 0.092), _cobre).rotation.y = -t
 		if i % 5 == 0:
 			var joia := Forma.esfera(self, p - eixo * 0.063, 0.052, _luz)
-			joia.scale.y = 1.48
+			joia.scale.y *= 1.48
 
 
 func _transmissao() -> void:
@@ -103,7 +104,7 @@ func _pivo() -> void:
 		q.rotation.y = a
 		var raio := Forma.esfera(self, eixo * 0.405, 0.12, _ouro)
 		raio.rotation.y = a
-		raio.scale = Vector3(0.185, 0.024, 1.0 if i % 2 == 0 else 0.52)
+		raio.scale *= Vector3(0.185, 0.024, 1.0 if i % 2 == 0 else 0.52)
 
 
 func _atracadouros() -> void:
@@ -144,15 +145,20 @@ func _travessia(pai: Node3D) -> void:
 		Forma.caixa(pai, Vector3(x - 0.062, -0.062, j * 0.109), Vector3(0.128, 0.134, 0.109), _ouro)
 
 
-func girar(turno: int, progresso: float) -> void:
-	var u := smoothstep(0.0, 1.0, progresso)
+func girar(turno: int, tempo := -PREPARO) -> void:
+	var u := smoothstep(0.0, TEMPO, tempo)
+	var aviso := smoothstep(-PREPARO, -0.022, tempo) * (1.0 - smoothstep(0.035, 0.32, tempo))
 	var quartos := turno % 4 + u
 	passarela.rotation.y = quartos * PI / 2.0
-	_roda.rotation.y = -quartos * PI
+	_roda.rotation.y = -quartos * PI - 0.283 * aviso
 	var alinhamento := pow(cos(u * PI), 4.0)
 	_luz.albedo_color = Color("264953").lerp(Color("67ead1"), alinhamento)
 	_luz.emission_energy_multiplier = 0.85 * alinhamento
 	for i in 2:
 		var acesa := absf(cos((quartos - i) * PI * 0.5))
-		_sinais[i].albedo_color = Color("172732").lerp(Color("78f6df"), acesa * acesa)
-		_sinais[i].emission_energy_multiplier = 0.735 * pow(acesa, 5.0)
+		var antecipar := aviso if i != turno % 2 else 0.0
+		var cor := Color("172732").lerp(Color("78f6df"), acesa * acesa)
+		var sinal: StandardMaterial3D = _sinais[i]
+		sinal.albedo_color = cor.lerp(Color("ffd489"), antecipar)
+		sinal.emission = sinal.albedo_color
+		sinal.emission_energy_multiplier = 0.735 * pow(acesa, 5.0) + 1.4 * antecipar
