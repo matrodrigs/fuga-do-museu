@@ -148,28 +148,53 @@ func empunhadura():
 func coleta():
 	jogo._agir("repetir")
 	jogo._andar("B")
-	while jogo.acao != null:
-		jogo._process(1.0 / 30.0)
+	concluir_acao(30)
 	var vitrine = jogo.sala.vitrine
+	var plinto: Node3D = vitrine.get_node("Plinto")
 	var ladra = jogo.atores[0]
 	var m = ladra.maos[1]
+	var livre = ladra.maos[0]
 	var broche = vitrine.joia
 	var apoio: Vector3 = broche.global_position
 	jogo._andar("V")
 	var anterior: Quaternion = m.global_basis.get_rotation_quaternion()
+	var pulso: Quaternion = livre.global_basis.get_rotation_quaternion()
 	var contato := false
-	while jogo.acao != null:
+	for quadro in LIMITE_TURNO_SEGUNDOS * 90:
 		jogo._process(1.0 / 90.0)
 		if jogo.acao == null:
 			break
 		var t: float = ladra.coleta
 		var giro: Quaternion = m.global_basis.get_rotation_quaternion()
+		var esquerda: Quaternion = livre.global_basis.get_rotation_quaternion()
 		if t > -0.12 and t < 0.82:
+			var ponta_pe := plinto.to_local(ladra._pes[1].to_global(Vector3(0, -0.08, -0.207)))
+			verificar(Vector2(ponta_pe.x, ponta_pe.z).length() > 1.0, "Sapato fora da base da vitrine")
+			verificar(esquerda.angle_to(pulso) < deg_to_rad(19.0), "Rotação contínua da mão de apoio")
+			for ponta in livre.pontas:
+				var ponto: Vector3 = vitrine.to_local(livre.to_global(ponta))
+				verificar(ponto.z > 0.505 or ponto.y > 1.065, "A mão livre contorna a quina")
 			verificar(giro.angle_to(anterior) < deg_to_rad(19.0), "Rotação contínua ao recolher o broche")
 			for ponta in m.pontas:
 				var p: Vector3 = vitrine.to_local(m.to_global(ponta))
 				verificar(p.z > 0.51 or p.y > 1.097, "Dedos acima da quina da vitrine")
+		pulso = esquerda
 		anterior = giro
+		if t > 0.143 and t < 0.282:
+			var folga := INF
+			for ponta in livre.pontas:
+				var p: Vector3 = vitrine.to_local(livre.to_global(ponta))
+				if p.z < 0.415:
+					folga = minf(folga, p.y - 1.083)
+			verificar(folga > 0.004 and folga < 0.012, "Mão livre apoiada na borda da vitrine")
+			var rosto: Node3D = ladra._rosto
+			var olhos := rosto.to_global(Vector3(0.0, 0.168, -0.096))
+			var rumo := olhos.direction_to(broche.global_position)
+			verificar(-rosto.global_basis.z.normalized().dot(rumo) > 0.976, "Olhar acompanha a joia")
+			verificar(ladra.ternura > 0.1, "Duarte reconhece a joia")
+		if t > 0.51 and t < 0.64:
+			var frente: Vector3 = -ladra._rosto.global_basis.z.normalized()
+			verificar(frente.y < -0.48 and frente.x > 0.23, "Duarte olha para a bolsa ao guardar o broche")
 		if t < 0.87:
 			verificar(broche.visible != ladra.joia.visible, "Uma joia visível até fechar a bolsa")
 		if t > 0.62 and t < broche.SOLTAR:
@@ -187,6 +212,7 @@ func coleta():
 			verificar(
 				is_equal_approx(broche.global_basis.x.length(), broche.ESCALA), "Tamanho do broche preservado"
 			)
+	verificar(jogo.acao == null, "Fim da coleta")
 	verificar(contato and not broche.visible and is_zero_approx(vitrine.ampliacao), "Joia guardada")
 	jogo._voltar()
 	var devolvida := false
@@ -215,8 +241,7 @@ func fuga():
 	jogo._agir("repetir")
 	for k in ROTAS[jogo.nivel]:
 		jogo._andar(k)
-		while jogo.acao != null:
-			jogo._process(1.0 / 30.0)
+		concluir_acao(30)
 	var l = jogo.atores[0]
 	var cena = jogo.desfecho
 	var fase: float = cena.fase

@@ -1,8 +1,12 @@
 extends "apoio/cena.gd"
 
+var deslocamentos := 0
+var tempo_andando := 0.0
+
 
 func testar() -> void:
 	trilha_das_salas()
+	passos_por_piso()
 	var duracao: float = jogo.som.INTRO.get_length()
 	verificar(absf(duracao - jogo.Direcao.DURACAO) < 0.07, "Duração do áudio")
 	for tipo in ["passo", "corrida", "bota"]:
@@ -21,7 +25,37 @@ func testar() -> void:
 		for fps in [24, 60, 144]:
 			completar_ronda(fps)
 		await process_frame
+	var media := tempo_andando / deslocamentos
+	print("Deslocamentos comuns · média de %.3f s" % media)
+	verificar(media < 2.61, "Ronda e movimento cabem no mesmo turno curto")
 	await brilho_do_broche()
+
+
+func passos_por_piso() -> void:
+	var som = jogo.som
+	var mapa = jogo.Mapa
+	verificar(som.has_method("pisar"), "Passos sobre os materiais do museu")
+	if not som.has_method("pisar"):
+		return
+	som.silenciar(false)
+	for caso in [
+		[mapa.PRIMEIRA, "R", ""], [mapa.PRIMEIRA, "D", "metal"],
+		[mapa.JARDIM, "A", "lajota"], [mapa.ECOS, "P", "madeira"],
+		[mapa.ASTROS, "R", "metal"], [mapa.ASTROS, "B", ""], [mapa.TROCA, "P", "veludo"]
+	]:
+		var sala = mapa.new(caso[0])
+		som.pisar("passo", sala.posicoes[caso[1]], sala)
+		var vozes := 0
+		for canal in som._canais:
+			if canal is AudioStreamPlayer2D and canal.playing:
+				vozes += 1
+				if not canal.stream.resource_path.contains("passo"):
+					verificar(canal.stream == som.FX[caso[2]], "Timbre de " + caso[2])
+				var centro: float = jogo.get_viewport().get_visible_rect().get_center().x
+				verificar((canal.position.x - centro) * sala.posicoes[caso[1]].x >= 0, "Lado do impacto")
+		verificar(vozes == (1 if caso[2] == "" else 2), "Camadas do passo em " + sala.locais[caso[1]])
+		som.parar_efeitos()
+	som.silenciar(true)
 
 
 func trilha_das_salas() -> void:
@@ -35,6 +69,8 @@ func trilha_das_salas() -> void:
 		var alerta: AudioStreamOggVorbis = som._partitura.get_sync_stream(1)
 		verificar(base.loop and alerta.loop and base != alerta, "Camadas de " + sala)
 		verificar(base.get_length() == alerta.get_length(), "Duração sincronizada em " + sala)
+		var batidas := base.get_length() * base.bpm / 60.0
+		verificar(base.bpm > 0 and absf(batidas - roundf(batidas)) < 0.001, "Pulso de " + sala)
 		if temas.has(sala):
 			verificar(temas[sala] == base, "Retorno à mesma sala")
 		else:
@@ -43,6 +79,12 @@ func trilha_das_salas() -> void:
 		som.musica("alerta")
 		som._process(1.0)
 		verificar(som._partitura.get_sync_stream_volume(1) == 0.0, "Perseguição em " + sala)
+		var execucao = som._faixas.jogo.get_stream_playback()
+		som.musica("busca")
+		som._process(1.0)
+		var fundo: float = som._partitura.get_sync_stream_volume(1)
+		verificar(fundo < -9.0 and fundo > -20.0, "Tensão contida ao perder a pista em " + sala)
+		verificar(som._faixas.jogo.get_stream_playback() == execucao, "A busca mantém o compasso de " + sala)
 		som.musica("ronda", nivel)
 		som._process(1.0)
 		verificar(som._partitura.get_sync_stream_volume(1) < -70.0, "Desfazer o alerta em " + sala)
@@ -132,18 +174,35 @@ func completar_ronda(fps: int) -> void:
 		jogo._andar(destino)
 		var anterior := 0.0
 		var origem: Vector3 = jogo.acao.origens[0]
+		var duto: bool = jogo.acao.usa_duto
+		var situacao: String = jogo.hud._turno(jogo.estado_visivel())
+		var estavel := true
 		var total: float = origem.distance_to(jogo.acao.destinos[0])
 		var duracao: float = jogo.acao.duracao
 		var deslocamento := minf(duracao, jogo.acao.inicio_giro)
-		verificar(deslocamento < 5.25, "Duração máxima dos deslocamentos")
+		if not jogo.acao.coleta and not jogo.acao.espera and not jogo.acao.usa_duto and jogo.acao.depois.fim == "":
+			deslocamentos += 1
+			tempo_andando += duracao
+		verificar(deslocamento < 4.3, "Duração máxima dos deslocamentos")
 		verificar(duracao - deslocamento < 0.55, "Duração máxima da rotação")
 		for quadro in ceili(duracao * fps) + 1:
 			if jogo.acao == null:
 				break
 			jogo._process(1.0 / fps)
-			var distancia := origem.distance_to(jogo.atores[0].position)
+			var pos: Vector3 = jogo.atores[0].position
+			var distancia := origem.distance_to(pos)
+			if duto:
+				distancia = origem.distance_to(Vector3(pos.x, origem.y, pos.z))
+				if distancia > 0.01 and distancia < total - 0.01:
+					verificar(pos.y < -2.0, "Duarte se desloca sob o piso do duto")
 			verificar(distancia + 0.0001 >= anterior and distancia < total + 0.001, "Trajeto até " + destino)
+			if jogo.modo == "jogo":
+				if not jogo.pode_escolher():
+					estavel = estavel and jogo.hud._turno(jogo.estado_visivel()) == situacao
+				var folga: float = jogo.atores[0].position.distance_to(jogo.atores[1].position)
+				verificar(folga > 0.72, "As duas passam sem se atravessar")
 			anterior = distancia
+		verificar(estavel, "Uma única indicação durante o movimento até " + destino)
 		verificar(jogo.acao == null, "Fim do turno")
 	verificar(jogo.modo == "fuga" and jogo.partida.estado.turno == jogo.Mapa.RONDAS[jogo.nivel].meta, "Conclusão")
 

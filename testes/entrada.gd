@@ -79,11 +79,57 @@ func abertura():
 	entrada()
 
 
+func visitas():
+	var mapa = jogo.Mapa
+	for nivel in mapa.ORDEM.slice(1):
+		for pular in [true, false]:
+			jogo.nivel = nivel
+			jogo._agir("comecar")
+			var ala = jogo.sala.ala
+			var inicio: Dictionary = jogo.partida.estado.duplicate()
+			var altura: float = jogo.lanterna.global_position.y
+			var ergueu := false
+			var girou := false
+			var ultimo: float = 0.68 if pular else jogo.Direcao.VISITA + 0.1
+			for i in ceili(ultimo * 30.0):
+				jogo._process(1.0 / 30.0)
+				if nivel == mapa.VIGILIA and i == 27:
+					var rosto: Node3D = jogo.atores[1]._rosto
+					var olhos := rosto.to_global(Vector3(0, 0.18, -0.115))
+					var eixo := -rosto.global_basis.z.normalized()
+					verificar(eixo.dot(olhos.direction_to(jogo.camera.position)) > 0.38, "Vieira de frente na vigília")
+				ergueu = ergueu or jogo.lanterna.global_position.y > altura + 0.09
+				if ala and ala.ponte:
+					var x: float = absf(ala.ponte.passarela.basis.x.x)
+					girou = girou or (x > 0.08 and x < 0.89)
+			if pular:
+				if nivel == mapa.JARDIM:
+					verificar(ala.portoes.grades[0].position.y < -0.05, "A grade sobe na apresentação")
+				if nivel in [mapa.ECOS, mapa.CONTRATEMPO]:
+					verificar(absf(ala.vitrola.disco.rotation.y) > 0.1, "O disco desacelera na apresentação")
+				jogo._agir("pular")
+			else:
+				if ala and ala.ponte:
+					verificar(girou, "A ponte faz o primeiro giro à vista do jogador")
+				if nivel in [mapa.VIGILIA, mapa.ECLIPSE]:
+					verificar(ergueu, "Vieira levanta a lanterna antes da ronda")
+			verificar(jogo.modo == "jogo" and jogo.partida.estado == inicio, "Visita preserva o primeiro turno")
+			verificar(jogo.camera.position.is_equal_approx(jogo.OLHO), "Câmera pronta para jogar")
+			if ala and ala.ponte:
+				verificar(ala.ponte.passarela.basis.x.is_equal_approx(Vector3.RIGHT), "Ponte na horizontal")
+			if ala and ala.vitrola:
+				verificar(not ala.vitrola._tocando and not jogo.som._ouvindo, "Vitrola em silêncio")
+			if ala and ala.portoes:
+				verificar(is_zero_approx(ala.portoes.grades[0].position.y), "Grade na posição inicial")
+
+
 func caminho(k: String):
 	jogo._agir("repetir")
 	jogo._andar(k)
 	var l = jogo.atores[0]
-	while jogo.acao != null:
+	for quadro in LIMITE_TURNO_SEGUNDOS * 60:
+		if jogo.acao == null:
+			break
 		jogo._process(1.0 / 60.0)
 		for no in [
 			l._rosto, l._cintura, l._pes[0], l._pes[1], l._canelas[0], l._canelas[1], l._punhos[0], l._punhos[1]
@@ -92,6 +138,7 @@ func caminho(k: String):
 			var r: Vector3 = p.clamp(volume.position, volume.end)
 			margem = minf(margem, p.distance_to(r))
 			verificar(p.distance_to(r) > 0.107, "Passagem livre até " + k + " · " + str(no.name))
+	verificar(jogo.acao == null, "Fim do movimento até " + k)
 
 
 func testar() -> void:
@@ -99,6 +146,7 @@ func testar() -> void:
 	biombo = jogo.sala.galeria.get_node("Biombo de entrada")
 	volume = AABB(-jogo.sala.galeria.PAINEL * Vector3(0.5, 0.0, 0.5), jogo.sala.galeria.PAINEL)
 	abertura()
+	visitas()
 	for ronda in 3:
 		jogo.nivel = ronda
 		jogo._agir("repetir")

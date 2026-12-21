@@ -8,12 +8,18 @@ const CAPTURAS := {
 	"Casa ocupada": [1, "DF"],
 	"Espera": [1, "DD"],
 	"Perseguição": [1, "DBE"],
-	"Vitrine": [1, "BVQ"]
+	"Vitrine": [1, "BVQ"],
+	"Jardim": [3, "AR"],
+	"Salão": [4, "DA"],
+	"Observatório": [5, "A"],
+	"Cúpula": [6, "BVQ"],
+	"Alcance pelas costas": [6, "BVBADARVVQ"],
+	"Contratempo": [7, "DFC"],
+	"Vigília": [2, "DARVQP"]
 }
 
 var cam: Transform3D
 var vista: Transform3D
-var projecao: Dictionary
 
 
 func andar(k: String):
@@ -24,6 +30,13 @@ func andar(k: String):
 			return
 		if jogo.acao.captura_direta:
 			verificar(jogo.acao.duracao == jogo.acao.duracao_ladra, "Sem tempo morto na captura")
+		elif jogo.acao.depois.fim == "captura" and jogo.acao.duracao - jogo.acao.tempo <= 0.05:
+			var ladra = jogo.atores[0]
+			var alvo: Vector3 = ladra.position.direction_to(jogo.atores[1].position)
+			var frente: float = -ladra.basis.z.dot(alvo)
+			if frente < 0.45 and jogo.acao.trilhas[0] and not jogo.acao.coleta:
+				var olhar: Vector3 = -ladra._rosto.global_basis.z.normalized()
+				verificar(olhar.dot(alvo) > frente + 0.26, "Duarte percebe a aproximação antes do corte")
 		jogo._process(0.05)
 		if jogo.modo == "jogo":
 			var p = jogo.atores[1]
@@ -101,8 +114,10 @@ func restaurado():
 		),
 		"Posição das personagens"
 	)
-	for k in projecao:
-		verificar(jogo.pontos[k].distance_to(projecao[k]) < 0.01, "Posição da casa " + k)
+	for k in jogo.partida.mapa.locais:
+		var casa: Vector3 = jogo.partida.mapa.posicoes[k] + Vector3.UP * 0.05
+		var projecao: Vector2 = jogo.camera.unproject_position(casa)
+		verificar(jogo.pontos[k].distance_to(projecao) < 0.01, "Posição da casa " + k)
 	verificar(jogo.sala.vitrine.joia.visible != jogo.partida.estado.broche, "Broche restaurado")
 	verificar(jogo.modo == "menu" or jogo.opcoes == jogo.partida.destinos(), "Ações disponíveis")
 
@@ -111,7 +126,6 @@ func testar() -> void:
 	jogo.memoria.liberadas = jogo.Mapa.ORDEM.size()
 	cam = jogo.camera.global_transform
 	vista = jogo.direcao.terraco.global_transform
-	projecao = jogo.pontos.duplicate()
 	await fugas()
 	await abordagens()
 	atalhos()
@@ -219,6 +233,12 @@ func abordagens() -> void:
 		)
 		for s in [0.001, 0.16, 0.63, 1.44, 1.706, 1.96, 2.67, 2.84, 3.41, 4.41, 5.25, 5.76, 9.3]:
 			avancar(s)
+			if jogo.partida.mapa.ponte:
+				var piso: Node3D = jogo.sala.ala.ponte.passarela
+				for atriz in jogo.atores:
+					for pe in atriz._pes:
+						var p := piso.to_local(pe.global_position)
+						verificar(absf(p.z) < 0.46 or p.length() < 0.62, "Apoio na ponte durante a abordagem")
 			verificar(
 				jogo.atores[0].ereta > 0.99 and jogo.atores[0]._rosto.global_position.y > 1.464,
 				"Ladra em pé durante a abordagem"
@@ -245,6 +265,10 @@ func abordagens() -> void:
 		tecla(KEY_ENTER)
 		verificar(jogo.partida.estado == anterior, "Voltar uma jogada")
 		restaurado()
+		if jogo.partida.mapa.ponte:
+			var passarela: Node3D = jogo.sala.ala.ponte.passarela
+			var eixo := Vector3.RIGHT if anterior.turno % 2 == 0 else Vector3.BACK
+			verificar(absf(passarela.basis.x.dot(eixo)) > 0.999, "A ponte retoma o turno anterior à captura")
 		await process_frame
 
 

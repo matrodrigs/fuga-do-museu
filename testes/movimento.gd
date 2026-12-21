@@ -53,6 +53,174 @@ func altura_da_sola(pe: Sapato, sola_pe: Array) -> float:
 	return menor
 
 
+func descanso():
+	for a in jogo.atores:
+		a.relaxar()
+		var alturas: Array[float] = []
+		var marca: Vector3
+		for quadro in 121:
+			a.posar(quadro / 24.0, 0.0, 0.0)
+			alturas.append(a._cintura.position.y)
+			if quadro == 0:
+				marca = a._punhos[1].global_position
+		verificar(alturas.max() - alturas.min() > 0.014, "Transferência de peso na espera")
+		verificar(marca.distance_to(a._punhos[1].global_position) < 0.001, "Espera cíclica sem salto")
+
+
+func cadencia():
+	for farda in [false, true]:
+		for correr in [false, true]:
+			var tr = jogo.Trajeto.new(Vector3.ZERO, Vector3(0, 0, -4.2), 0.0, 0.0, farda, correr, false, false)
+			var pousos: Array[int] = []
+			for quadro in 601:
+				tr.avaliar(quadro / 600.0)
+				if floori(tr.fase) - tr.inicial > pousos.size():
+					pousos.append(quadro)
+			var meio := floori(pousos.size() * 0.5)
+			var intervalo := pousos[meio] - pousos[meio - 1]
+			verificar(pousos[1] - pousos[0] > intervalo, "Passos ganham ritmo na saída")
+			verificar(pousos[-1] - pousos[-2] > intervalo, "O último passo absorve a freada")
+
+
+func partida():
+	jogo.nivel = 0
+	jogo._agir("repetir")
+	var l = jogo.atores[0]
+	var reflexo := l.get_node_or_null("Reflexo") as MeshInstance3D
+	verificar(reflexo and reflexo.visible, "Reflexo sobre o mármore")
+	var bolsa: Node3D = l.figurino.bolsa
+	var suporte: Transform3D = bolsa.transform
+	var cabelo: Node3D = l._rosto.get_node("Cabelo")
+	jogo._andar("B")
+	for i in 2:
+		var tr = jogo.acao.trilhas[i]
+		var a = jogo.atores[i]
+		var inicio := Vector3.INF
+		for quadro in LIMITE_TURNO_SEGUNDOS * 120:
+			if tr.tempo > 0.0 and inicio == Vector3.INF:
+				inicio = a._cintura.position
+			if tr.tempo >= 0.22 or jogo.acao == null:
+				break
+			jogo._process(1.0 / 120.0)
+		if tr.tempo < 0.22 or jogo.acao == null:
+			verificar(false, "Trajeto interrompido na partida da personagem %d" % i)
+			return
+		var deslocamento: Vector3 = a._cintura.position - inicio
+		verificar(deslocamento.x * (2 * tr.inicial - 1) > 0.01, "Peso sobre o pé que sustenta a partida")
+		verificar(deslocamento.y < -0.004, "Flexão para tomar impulso")
+	var balanco := 0.0
+	var cachos := 0.0
+	for quadro in LIMITE_TURNO_SEGUNDOS * 60:
+		if jogo.acao == null:
+			break
+		jogo._process(1.0 / 60.0)
+		if reflexo:
+			verificar(absf(reflexo.global_position.x - l.global_position.x) < 0.001, "Reflexo segue o corpo")
+		verificar(suporte.origin.is_equal_approx(bolsa.position), "Bolsa presa ao cinto")
+		balanco = maxf(balanco, suporte.basis.y.angle_to(bolsa.basis.y))
+		cachos = maxf(cachos, cabelo.rotation.length())
+	verificar(jogo.acao == null, "Fim do movimento até o busto")
+	verificar(balanco > 0.025 and balanco < 0.16, "Balanço contido da bolsa")
+	verificar(cachos > 0.005 and cachos < 0.06, "Movimento discreto dos cachos")
+	verificar(suporte.basis.y.angle_to(bolsa.basis.y) < 0.002, "Bolsa em repouso após a freada")
+
+
+func alarme():
+	jogo.nivel = 0
+	jogo._agir("repetir")
+	var l = jogo.atores[0]
+	var v = jogo.atores[1]
+	jogo.tempo = 2.0
+	jogo._process(0.0)
+	var braco: float = l._bracos[1].rotation.x
+	var tronco: float = v._busto.rotation.x
+	for k in "BV":
+		jogo._andar(k)
+		concluir_acao(30)
+	jogo.tempo = 2.0
+	jogo._process(0.0)
+	verificar(l._bracos[1].rotation.x < braco - 0.15, "Duarte resguarda a bolsa no alarme")
+	verificar(v._busto.rotation.x < tronco - 0.08, "Vieira fica pronta para avançar")
+	jogo._voltar()
+	concluir_acao(30)
+	jogo.tempo = 2.0
+	jogo._process(0.0)
+	verificar(absf(v._busto.rotation.x - tronco) < 0.001, "Desfazer restaura a postura de ronda")
+
+
+func reacoes():
+	var dt := 1.0 / 60.0
+	jogo.nivel = jogo.Mapa.PRIMEIRA
+	jogo._agir("repetir")
+	var l = jogo.atores[0]
+	var v = jogo.atores[1]
+	var olhar := 0.0
+	for i in 6 * 60:
+		jogo._process(dt)
+		olhar = maxf(olhar, absf(l.cabeca.y))
+	verificar(olhar > 0.18 and olhar < 0.58, "Duarte observa a ronda quando o jogador demora")
+	for k in "BV":
+		jogo._andar(k)
+		concluir_acao(60)
+	var altura: float = v.lente.global_position.y
+	jogo._andar("Q")
+	var espiar := 0.0
+	for quadro in LIMITE_TURNO_SEGUNDOS * 60:
+		if jogo.acao == null:
+			break
+		var avanco: float = jogo.acao.tempo / jogo.acao.duracao_ladra
+		jogo._process(dt)
+		if avanco > 0.39 and avanco < 0.82:
+			espiar = maxf(espiar, absf(l.cabeca.y))
+	verificar(jogo.acao == null, "Fim do movimento até os quadros")
+	verificar(espiar > 0.42 and espiar < 0.91, "Olhar de relance durante a fuga")
+	verificar(altura > 1.04, "A inspetora ergue a lanterna no alarme")
+	jogo.nivel = jogo.Mapa.ECOS
+	jogo._agir("repetir")
+	jogo._andar("D")
+	var antes := 0.0
+	var escuta := 0.0
+	for quadro in LIMITE_TURNO_SEGUNDOS * 60:
+		if jogo.acao == null:
+			break
+		if not jogo.acao.chegou:
+			antes = maxf(antes, v.suspeita)
+		elif jogo.acao.tempo < jogo.acao.inicio_inspetora:
+			escuta = maxf(escuta, v.suspeita)
+		jogo._process(dt)
+	verificar(jogo.acao == null, "Fim da reação à nota")
+	verificar(antes < 0.12 and escuta > 0.35, "Vieira reage à nota antes de sair para investigar")
+
+
+func encontros():
+	for caso in [[jogo.Mapa.TROCA, "D"], [jogo.Mapa.ASTROS, "DFCSP"], [jogo.Mapa.PRIMEIRA, "B"]]:
+		jogo.nivel = caso[0]
+		jogo._agir("repetir")
+		var l = jogo.atores[0]
+		var recolher := 0.0
+		var susto := 0.0
+		for k in caso[1]:
+			jogo._andar(k)
+			var ultimo: bool = jogo.partida.estado.turno == caso[1].length()
+			for quadro in LIMITE_TURNO_SEGUNDOS * 60:
+				if jogo.acao == null:
+					break
+				jogo._process(1.0 / 60.0)
+				if ultimo:
+					recolher = maxf(recolher, -l.quadril.y)
+					susto = maxf(susto, l.espanto)
+			verificar(jogo.acao == null, "Fim do encontro em " + k)
+		match jogo.nivel:
+			jogo.Mapa.TROCA:
+				verificar(recolher > 0.012 and susto > 0.33, "Duarte se encolhe ao cruzar a luz")
+			jogo.Mapa.ASTROS:
+				verificar(recolher > 0.057 and susto > 0.4, "Esquiva ao passar por um triz")
+				verificar(not jogo.partida.estado.alerta, "A proximidade por si só não denuncia Duarte")
+			jogo.Mapa.PRIMEIRA:
+				verificar(recolher < 0.004 and susto < 0.04, "Passo calmo quando fora de alcance")
+		verificar(l.quadril.is_zero_approx() and l.torso.is_zero_approx(), "Postura normal depois da esquiva")
+
+
 func repetir(policial: bool, corrida: bool):
 	var a = jogo.atores[1 if policial else 0]
 	var marcas := [null, null]
@@ -72,6 +240,9 @@ func repetir(policial: bool, corrida: bool):
 		var fase := float(n) / 96.0
 		a.position.z = -fase * a.passada
 		a.posar(duracao * fase, PI * fase, 1.0)
+		if not policial and not corrida:
+			for junta in a._cotovelos:
+				verificar(junta.basis.get_euler(EULER_ORDER_XYZ).x > 0.61, "Braços prontos no passo furtivo")
 		var onde: Vector3 = a._punhos[1].global_position
 		pulso.append(a.to_local(onde).z)
 		var apoios := 0
@@ -111,6 +282,8 @@ func jogar(nivel: int, rota: String):
 		jogo._andar(k)
 		var m = jogo.acao
 		var marcas := [[null, null], [null, null]]
+		var giro_maximo := 0.0
+		var salto_espera := 0.0
 		var anterior := [[], []]
 		for i in 2:
 			for no in jogo.atores[i]._pes:
@@ -118,17 +291,38 @@ func jogar(nivel: int, rota: String):
 		for quadro in ceili(m.duracao * 96) + 1:
 			if jogo.acao == null:
 				break
+			var punho: Vector3 = duarte._punhos[0].global_position
+			var rostos := [duarte._rosto.global_basis.z, jogo.atores[1]._rosto.global_basis.z]
+			var corte: Array[Quaternion] = []
+			if m.depois.fim == "fuga" and m.tempo + 1.0 / 96.0 >= m.duracao:
+				for pe in duarte._pes:
+					corte.append(pe.global_basis.get_rotation_quaternion())
 			jogo._process(1.0 / 96.0)
+			if m.espera:
+				salto_espera = maxf(salto_espera, duarte._punhos[0].global_position.distance_to(punho))
+			if jogo.modo == "fuga":
+				verificar(duarte._rosto.global_basis.z.angle_to(rostos[0]) < 0.055, "Olhar contínuo até a porta")
+				for j in 2:
+					var pe: Node3D = duarte._pes[j]
+					var angulo := pe.global_basis.get_rotation_quaternion().angle_to(corte[j])
+					verificar(angulo < 0.24, "Pé segue a curva no corte para a porta")
+					max_velocidade = maxf(max_velocidade, 96.0 * pe.global_position.distance_to(anterior[0][j]))
+					apoio(duarte, j, marcas[0])
 			if jogo.modo != "jogo":
 				break
 			for i in 2:
 				var tr = m.trilhas[i]
-				if tr == null or tr.tempo <= 0.0 or tr.tempo >= tr.passos:
+				if tr and tr.tempo > 0.0:
+					giro_maximo = maxf(giro_maximo, rostos[i].angle_to(jogo.atores[i]._rosto.global_basis.z))
+				var giro: bool = tr == null and i == 1 and not m.captura_direta
+				if not giro and (tr == null or tr.tempo <= 0.0 or tr.tempo >= tr.passos):
 					continue
 				var a = jogo.atores[i]
+				if giro:
+					verificar(minf(a.ciclo.altura.x, a.ciclo.altura.y) < 0.001, "Giro com um pé apoiado")
 				if i == 0 and tr.peso > 0.99 and a.coleta < -0.15:
 					verificar(a._cintura.position.y > 0.878 and absf(a._busto.rotation.x) < 0.19, "Passada ereta")
-				if tr.tempo < 1.3:
+				if giro or tr.tempo < 1.3:
 					verificar(maxf(a.ciclo.altura.x, a.ciclo.altura.y) < 0.115, "Altura da primeira passada")
 				verificar(a._pes[0].position.distance_to(a._pes[1].position) > 0.116, "Espaço entre os pés")
 				verificar(
@@ -140,8 +334,10 @@ func jogar(nivel: int, rota: String):
 						verificar(absf(wrapf(a._pes[j].rotation.y, -PI, PI)) < PI * 0.5, "Pé orientado na curva")
 					max_velocidade = maxf(max_velocidade, 96.0 * atual.distance_to(anterior[i][j]))
 					anterior[i][j] = atual
-					if a.ereta < 0.001 or tr.continua:
+					if giro or a.ereta < 0.001 or tr.continua:
 						apoio(a, j, marcas[i])
+		verificar(salto_espera < 0.023, "Acompanhar a ronda sem trocar de ombro de uma vez")
+		verificar(giro_maximo < 0.115, "Meia-volta sem chicotada no pescoço em %s %s" % [nivel, k])
 		verificar(jogo.acao == null, "Tempo do turno")
 		for i in 2:
 			var tr = m.trilhas[i]
@@ -170,8 +366,7 @@ func escolhas(fps: int):
 	for origem in "EBV":
 		if origem != "E":
 			jogo._andar(origem)
-			while jogo.acao != null:
-				jogo._process(dt)
+			concluir_acao(fps)
 		var anterior: Basis = ladra._rosto.global_basis.orthonormalized()
 		for rota in jogo.opcoes.duplicate() + [""]:
 			jogo._selecionar(rota)
@@ -234,6 +429,22 @@ func curvas_e_duto():
 					altura = y
 				if turno.usa_duto:
 					subsolo = subsolo or l.position.y < -1.65
+					var u: float = turno.tempo / turno.duracao_ladra
+					if u > 0.646 and u < 0.696:
+						for mao in l.maos:
+							var ponta: Vector3 = mao.to_global(mao.pontas[1]) - turno.destinos[0]
+							verificar(absf(absf(ponta.x) - 0.566) < 0.032, "Dedos na borda do duto")
+							verificar(ponta.y > 0.0 and ponta.y < 0.052, "Apoio no aro de latão")
+					if u > 0.565 and u < 0.76:
+						for mao in l.maos:
+							for dedo in mao.pontas:
+								var pino: Vector3 = mao.to_global(dedo) - turno.destinos[0]
+								verificar(pino.y > 0.012 or absf(pino.x) < 0.519, "Mão livre do piso")
+					if u > 0.2 and u < 0.27:
+						for folha in jogo.sala.galeria.grades.get_node(turno.antes.ladra).get_children():
+							verificar(absf(folha.position.x) > 1.0 and folha.scale.x == 1.0, "Grade recolhida")
+					if l.position.y < -0.35 and l.has_node("Reflexo"):
+						verificar(not l.get_node("Reflexo").visible, "Não há silhueta no piso sobre o duto")
 					if turno.captura_direta and l.position.y < -0.4:
 						if turno.tempo / turno.duracao_ladra > 0.5:
 							verificar(
@@ -248,12 +459,18 @@ func curvas_e_duto():
 				verificar(subsolo, "Travessia abaixo do piso")
 				for quadro in jogo.sala.galeria.grades.get_children():
 					for folha in quadro.get_children():
-						verificar(is_equal_approx(folha.scale.x, 1.0), "Fechamento da grade")
+						verificar(is_equal_approx(absf(folha.position.x), 0.538), "Fechamento da grade")
 	verificar(jogo.modo == "captura", "Captura na saída do duto")
 
 
 func testar() -> void:
 	jogo.memoria.liberadas = jogo.Mapa.ORDEM.size()
+	descanso()
+	cadencia()
+	partida()
+	alarme()
+	reacoes()
+	encontros()
 	for fps in [30, 60, 120]:
 		escolhas(fps)
 	for policial in [false, true]:
