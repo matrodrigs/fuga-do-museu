@@ -44,7 +44,10 @@ const FX := {
 	"foco": preload("res://som/efeitos/foco.wav"),
 	"giro": preload("res://som/efeitos/giro.wav"),
 	"joia": preload("res://som/efeitos/joia.wav"),
+	"lajota": preload("res://som/efeitos/lajota.wav"),
 	"lanterna": preload("res://som/efeitos/lanterna.wav"),
+	"madeira": preload("res://som/efeitos/madeira.wav"),
+	"metal": preload("res://som/efeitos/metal.wav"),
 	"papel": preload("res://som/efeitos/papel.wav"),
 	"passo0": preload("res://som/efeitos/passo0.wav"),
 	"passo1": preload("res://som/efeitos/passo1.wav"),
@@ -52,21 +55,27 @@ const FX := {
 	"passo3": preload("res://som/efeitos/passo3.wav"),
 	"passo4": preload("res://som/efeitos/passo4.wav"),
 	"porta": preload("res://som/efeitos/porta.wav"),
+	"relogio": preload("res://som/efeitos/relogio.wav"),
 	"tecido": preload("res://som/efeitos/tecido.wav"),
+	"trava": preload("res://som/efeitos/trava.wav"),
+	"veludo": preload("res://som/efeitos/veludo.wav"),
 	"epilogo": preload("res://som/musicas/epilogo.ogg"),
 	"vitoria": preload("res://som/musicas/vitoria.wav")
 }
 const NIVEL := {
-	"menu": 0.51, "intro": 0.64, "ronda": 0.51, "alerta": 0.46, "captura": 0.708, "fim": 0.0, "pausa": 0.0
+	"menu": 0.51, "intro": 0.64, "ronda": 0.51, "busca": 0.398, "alerta": 0.46,
+	"captura": 0.708, "fim": 0.0, "pausa": 0.0
 }
+const TENSAO := {"ronda": 0.0, "busca": 0.276, "alerta": 1.0}
 
 var _faixas: Dictionary[String, AudioStreamPlayer] = {}
-var _canais: Array[AudioStreamPlayer] = []
+var _canais := []
 var _partitura := AudioStreamSynchronized.new()
 var _nivel := Mapa.PRIMEIRA
 var _modo := "fim"
 var _ativo := ""
 var _intensidade := 0.0
+var _rampa := 0.0
 var _mudo := false
 var _ouvindo := false
 var _ultimo_foco := -200
@@ -88,6 +97,11 @@ func _ready() -> void:
 	_escolher_tema(_nivel)
 	for i in 12:
 		_canais.append(_canal(null))
+		var piso := AudioStreamPlayer2D.new()
+		piso.max_distance = 100000
+		piso.panning_strength = 1.37
+		add_child(piso)
+		_canais.append(piso)
 
 
 func _canal(fluxo: AudioStream) -> AudioStreamPlayer:
@@ -108,8 +122,12 @@ func _escolher_tema(nivel: int) -> void:
 		_partitura.set_sync_stream(i, camada)
 
 
+func acompanhar(estado: Dictionary, nivel := -1) -> void:
+	musica("busca" if estado.pista != "" else ("alerta" if estado.alerta else "ronda"), nivel)
+
+
 func musica(modo: String, nivel := -1) -> void:
-	if modo in ["ronda", "alerta"] and nivel >= 0 and nivel != _nivel:
+	if modo in TENSAO and nivel >= 0 and nivel != _nivel:
 		_escolher_tema(nivel)
 	elif not NIVEL.has(modo) or modo == _modo:
 		return
@@ -125,19 +143,29 @@ func musica(modo: String, nivel := -1) -> void:
 	if modo == "fim":
 		_ativo = ""
 		return
-	var nova := "jogo" if modo in ["ronda", "alerta"] else modo
+	var nova := "jogo" if modo in TENSAO else modo
 	var faixa := _faixas[nova]
 	if nova != _ativo or not faixa.playing:
 		var inicio := 0.0
 		if nova == "jogo":
 			inicio = ENTRADAS.get(_nivel, 0.0) * _partitura.get_sync_stream(0).get_length()
-			_intensidade = 1.0 if modo == "alerta" else 0.0
-			_partitura.set_sync_stream_volume(1, 0.0 if modo == "alerta" else -80.0)
+			_misturar(TENSAO[modo])
 		faixa.play(inicio)
 		if nova == "captura" and not _mudo:
 			faixa.volume_linear = NIVEL.captura
+	elif nova == "jogo":
+		var base: AudioStreamOggVorbis = _partitura.get_sync_stream(0)
+		var pulso := 60.0 / base.bpm
+		var virada := 0.19 + fposmod(-faixa.get_playback_position() - 0.19, pulso)
+		_rampa = absf(TENSAO[modo] - _intensidade) / virada
 	_ativo = nova
 	faixa.stream_paused = false
+
+
+func _misturar(intensidade: float) -> void:
+	_intensidade = intensidade
+	var ganho := smoothstep(0.0, 1.0, intensidade)
+	_partitura.set_sync_stream_volume(1, linear_to_db(maxf(0.0001, ganho)))
 
 
 func gramofone(tocar: bool) -> void:
@@ -149,10 +177,9 @@ func gramofone(tocar: bool) -> void:
 
 func _process(delta: float) -> void:
 	if _ativo == "jogo" and _modo != "pausa":
-		var alvo := 1.0 if _modo == "alerta" else 0.0
+		var alvo: float = TENSAO[_modo]
 		if _intensidade != alvo:
-			_intensidade = move_toward(_intensidade, alvo, delta * 1.4)
-			_partitura.set_sync_stream_volume(1, linear_to_db(maxf(0.0001, _intensidade)))
+			_misturar(move_toward(_intensidade, alvo, delta * _rampa))
 	for nome in _faixas:
 		var faixa := _faixas[nome]
 		if not faixa.playing:
@@ -173,7 +200,19 @@ func _process(delta: float) -> void:
 				faixa.stream_paused = true
 
 
-func efeito(nome: String, ganho := 0.0) -> void:
+func pisar(nome: String, posicao: Vector3, mapa: Mapa, ganho := 0.0) -> void:
+	if _mudo:
+		return
+	var material := mapa.piso(posicao)
+	if nome == "bota":
+		ganho -= 2.4
+	var abafado := 7.1 if material == "veludo" else (0.0 if material == "" else 1.1)
+	efeito(nome, ganho - abafado, posicao)
+	if material != "":
+		efeito(material, ganho + (2.1 if nome == "bota" else 0.0), posicao)
+
+
+func efeito(nome: String, ganho := 0.0, posicao := Vector3.INF) -> void:
 	if _mudo:
 		return
 	if nome == "foco":
@@ -187,10 +226,17 @@ func efeito(nome: String, ganho := 0.0) -> void:
 		_passos[nome] = (_passos[nome] + 1) % 5
 	if not FX.has(chave):
 		return
+	var localizado := posicao.is_finite()
 	for canal in _canais:
+		if (canal is AudioStreamPlayer2D) != localizado:
+			continue
 		if not canal.playing and not canal.stream_paused:
 			canal.stream = FX[chave]
 			canal.pitch_scale = randf_range(0.96, 1.04) if _passos.has(nome) else 1.0
+			if localizado:
+				canal.position = get_viewport().get_camera_3d().unproject_position(posicao)
+				if not _passos.has(nome):
+					canal.pitch_scale = randf_range(0.9, 1.11)
 			canal.volume_db = -3.0 if nome in ["vitoria", "epilogo"] else -5.0
 			if nome in ["clique", "cadeado"]:
 				canal.volume_db = -11.5

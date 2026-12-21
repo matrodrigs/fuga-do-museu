@@ -14,6 +14,6 @@ dest_files=["res://.godot/imported/salao.ogg-610d456c0884832f6390da7a45a53dc2.og
 
 loop=false
 loop_offset=0
-bpm=0
+bpm=111
 beat_count=0
-bar_beats=4
+bar_beats=3

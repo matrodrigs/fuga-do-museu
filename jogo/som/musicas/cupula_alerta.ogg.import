@@ -14,6 +14,6 @@ dest_files=["res://.godot/imported/cupula_alerta.ogg-ef35e9ff00556f5342606ef48d9
 
 loop=false
 loop_offset=0
-bpm=0
+bpm=112
 beat_count=0
 bar_beats=4

@@ -14,6 +14,6 @@ dest_files=["res://.godot/imported/jardim_alerta.ogg-d01e65105ff48c390ffd7b23687
 
 loop=false
 loop_offset=0
-bpm=0
+bpm=148
 beat_count=0
-bar_beats=4
+bar_beats=6

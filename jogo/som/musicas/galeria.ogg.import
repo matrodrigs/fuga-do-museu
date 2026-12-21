@@ -14,6 +14,6 @@ dest_files=["res://.godot/imported/galeria.ogg-f98a23f495adfd2a15aab7477eea4250.
 
 loop=false
 loop_offset=0
-bpm=0
+bpm=90
 beat_count=0
 bar_beats=4

@@ -827,6 +827,48 @@ def gestos():
     m.tocar("papel.wav", -35.35, 0.89)
 
 
+def pisos():
+    q = t(0.18)
+    m = Sala(0.224)
+    prancha = ru(q, [92, 249]) + 0.38 * ru(q, [383, 735])
+    m.por(0, prancha * np.exp(-34 * q), -8, wet=0.14)
+    m.por(0.005, impacto(0.16, [113, 178, 356, 574], 32, 0.36), -10)
+    m.por(0.026, impacto(0.12, [207, 614], 63, 0.98), -19)
+    m.tocar("madeira.wav", -31.2, 0.63)
+
+    m = Sala(0.236)
+    m.por(0, impacto(0.17, [187, 396, 824], 39, 0.94), -11)
+    m.por(0.008, impacto(0.19, [591, 1259, 2372, 3418], 21, 0.29), -18)
+    m.por(0.032, impacto(0.13, [369, 934, 1758], 37, 1.24), -18)
+    m.tocar("metal.wav", -32.8, 0.8)
+
+    m = Sala(0.207)
+    m.por(0, impacto(0.105, [394, 722, 1451], 75, 0.85), -14)
+    m.por(0.009, impacto(0.149, [1336, 2031, 3559], 47, 0.84), -19, wet=0.51)
+    m.por(0.026, impacto(0.116, [483, 776], 54, 0.5), -21)
+    m.tocar("lajota.wav", -35.2, 1.12)
+
+    m = Sala(0.21)
+    fibras = ru(q, [220, 1047]) + 0.29 * ru(q, [1721, 4046])
+    m.por(0, fibras * janela(q, 0.024, 0.148), -13, wet=0.07)
+    m.por(0.004, impacto(0.152, [90, 166], 37, 0.73, (74, 280)), -8, wet=0.06)
+    m.tocar("veludo.wav", -33.6, 0.41)
+
+    m = Sala(0.396)
+    m.por(0.0, impacto(0.12, [234, 692, 1390], 49, 0.78), -14, -0.18)
+    arco = ru(q, [243, 1589]) + 0.27 * ru(q, [2735, 4139])
+    m.por(0.025, arco * janela(q, 0.121, 0.052), -21, 0.07, 0.16)
+    m.por(0.149, impacto(0.182, [221, 475, 985, 1512], 41, 0.68), -12, 0.14)
+    m.por(0.182, impacto(0.19, [128, 304, 501], 27, 1.12), -17)
+    m.tocar("trava.wav", -34.0, 0.84)
+
+    m = Sala(0.488)
+    m.por(0, impacto(0.115, [406, 876, 2670], 94, 0.89), -12, -0.12)
+    m.por(0.022, impacto(0.219, [214, 591, 1721], 37, 0.51), -14, 0.08)
+    m.por(0.048, impacto(0.136, [1188, 3107], 62, 0.46), -21, 0.04)
+    m.tocar("relogio.wav", -32.7, 1.26)
+
+
 def foley():
     originais = Path(__file__).parent / "originais"
     y, sr = sf.read(originais / "0166.wav", always_2d=True)
@@ -887,6 +929,7 @@ if __name__ == "__main__":
         "desfechos": desfechos,
         "epilogo": epilogo,
         "foley": foley,
+        "pisos": pisos,
         "gestos": gestos,
         "mecanismos": mecanismos,
         "gramofone": gramofone,
