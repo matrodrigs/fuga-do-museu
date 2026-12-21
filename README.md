@@ -1,29 +1,18 @@
-# Fuga do Museu
-
-<p><samp>Godot 4.5.1 · GDScript · Estrutura de Dados II</samp></p>
-
-O museu exibe o broche lunar sem dar crédito a Helena Duarte, a ourives que o criou.
-Na última ronda da noite, a filha de Helena entra na galeria para levar a joia de volta para casa.
-
-[Demonstração](#demonstração) · [Como executar](#como-executar) · [Controles](#controles) · [Grafos](#grafos) · [Créditos](#créditos)
-
 ![Fuga do Museu — Duarte com o broche lunar e a inspetora Vieira ao fundo](.github/capa.webp)
 
-Em **Fuga do Museu**, cada movimento dá à inspetora Vieira a chance de reagir.
-Escolha quando avançar, quando esperar e por onde fugir depois de abrir a vitrine.
-São sete fases em cinco salas e um desafio extra. Cada vitória libera a fase seguinte.
+<p align="center">Recupere o broche lunar e escape da inspetora Vieira, um turno de cada vez.</p>
+
+<p align="center">
+  <a href="https://github.com/matrodrigs/fuga-do-museu/releases/latest"><img src=".github/baixar.png" width="264" alt="Baixar o jogo"></a>
+</p>
 
 ## Demonstração
 
 https://github.com/user-attachments/assets/35e75f67-6cbf-4b3c-a16d-eb9a68afbda3
 
-## Como executar
-
-1. Clone ou baixe este repositório e instale o [Godot 4.5.1 Standard](https://godotengine.org/download/archive/4.5.1-stable/).
-2. No gerenciador de projetos do Godot, clique em **Importar** e selecione [jogo/project.godot](jogo/project.godot).
-3. Abra o projeto e pressione **F5**.
-
-O progresso é salvo no computador. Selecione a fase e use **Continuar** para retomar o último turno.
+Em **Fuga do Museu**, cada movimento de Duarte dá a Vieira uma chance de reagir.
+Observe a ronda e use os mecanismos das cinco salas para abrir caminho até a saída.
+Complete as sete fases para liberar o desafio extra.
 
 ## Controles
 
@@ -40,9 +29,17 @@ O progresso é salvo no computador. Selecione a fase e use **Continuar** para re
 | Ativar ou silenciar o som | `M` |
 | Alternar tela cheia | `F11` |
 
+O progresso é salvo no computador. Selecione a fase e use **Continuar** para retomar o último turno.
+
+## Executar no Godot
+
+1. Clone ou baixe este repositório e instale o [Godot 4.5.1 Standard](https://godotengine.org/download/archive/4.5.1-stable/).
+2. No gerenciador de projetos do Godot, clique em **Importar** e selecione [jogo/project.godot](jogo/project.godot).
+3. Abra o projeto e pressione **F5**.
+
 ## Grafos
 
-O jogo foi desenvolvido para a disciplina de **Estrutura de Dados II**.
+O jogo foi desenvolvido em GDScript para a disciplina de **Estrutura de Dados II**.
 Cada [sala](jogo/logica/mapa.gd) tem um grafo para cada personagem. Nas duas primeiras fases,
 só Duarte atravessa o duto e só Vieira tem a chave da passagem de serviço.
 
