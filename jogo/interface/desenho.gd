@@ -70,6 +70,8 @@ func _linha(x: float, y: float, z: float, w: float, cor: Color = BRONZE, l: floa
 
 
 func _los(p: Vector2, r: float, c: Color, solid: bool = false, l: float = 2.0):
+	if r < 0.5 or c.a <= 0.0:
+		return
 	var v := PackedVector2Array(
 		[p + Vector2.UP * r, p + Vector2.RIGHT * r, p + Vector2.DOWN * r, p + Vector2.LEFT * r, p + Vector2.UP * r]
 	)
