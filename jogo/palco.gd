@@ -511,13 +511,20 @@ func _passar(p: Vector2) -> void:
 
 
 func _direcao(dir: Vector2) -> void:
+	if opcoes.size() < 2:
+		return
+	var origem: Vector2 = pontos[partida.estado.ladra]
+	var centro := Vector2.ZERO
+	for k in opcoes:
+		centro += pontos[k]
+	centro /= opcoes.size()
 	var melhor := 0.0
 	var alvo := ""
 	for k in opcoes:
-		if k == partida.estado.ladra:
+		var destino: Vector2 = pontos[k]
+		if dir.dot(destino - origem) <= 0.0:
 			continue
-		var v: Vector2 = pontos[k] - pontos[partida.estado.ladra]
-		var peso := dir.dot(v.normalized())
+		var peso := dir.dot(centro.direction_to(destino))
 		if peso > melhor:
 			melhor = peso
 			alvo = k

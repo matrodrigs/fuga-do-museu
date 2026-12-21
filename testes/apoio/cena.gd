@@ -1,7 +1,10 @@
 @abstract
 extends SceneTree
 
-const ROTAS := ["BVQPS", "BVRFCS", "BBBVQPS", "BVRFRPS", "DFRVQPCS", "BEAARVVRPS", "BVBADARVVRPCS", "DADARVVRPCS"]
+const ROTAS := [
+	"BVQPS", "BVRFCS", "DARVQVBEDBVRPCS", "BVRFRPS", "DFRVQPCS", "BEAARVVRPS", "BVBADARVVRPCS", "DADARVVRPCS"
+]
+const LIMITE_TURNO_SEGUNDOS := 6
 
 var jogo
 var _verificacoes := 0
@@ -34,6 +37,14 @@ func verificar(condicao: bool, contexto: String) -> void:
 		_falhas += 1
 		if _falhas <= 8:
 			push_error(contexto)
+
+
+func concluir_acao(fps: int) -> void:
+	for quadro in LIMITE_TURNO_SEGUNDOS * fps:
+		if jogo.acao == null:
+			return
+		jogo._process(1.0 / fps)
+	verificar(jogo.acao == null, "Turno inacabado em " + jogo.partida.percurso())
 
 
 func tecla(codigo: Key) -> void:
