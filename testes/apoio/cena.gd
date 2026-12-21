@@ -47,16 +47,16 @@ func concluir_acao(fps: int) -> void:
 	verificar(jogo.acao == null, "Turno inacabado em " + jogo.partida.percurso())
 
 
-func tecla(codigo: Key) -> void:
+func tecla(codigo: Key, pressionada := true) -> void:
 	var evento := InputEventKey.new()
-	evento.pressed = true
+	evento.pressed = pressionada
 	evento.keycode = codigo
 	jogo._input(evento)
 
 
-func clique(posicao: Vector2, botao := MOUSE_BUTTON_LEFT) -> void:
+func clique(posicao: Vector2, botao := MOUSE_BUTTON_LEFT, pressionado := true) -> void:
 	var evento := InputEventMouseButton.new()
-	evento.pressed = true
+	evento.pressed = pressionado
 	evento.position = posicao
 	evento.button_index = botao
 	jogo._input(evento)

@@ -97,6 +97,8 @@ func _draw():
 			_pausa()
 		"ajuda", "ajuda_pausa":
 			_manual()
+	if jogo.corte_pular > 0.0:
+		draw_rect(TELA, Color(Color("020708"), smoothstep(0.0, 1.0, jogo.corte_pular)))
 
 
 func _setas(x: float) -> void:
@@ -252,11 +254,43 @@ func _cinemascope(q: float):
 
 
 func _pular(s: float):
+	if jogo.pulo_longo:
+		_segurando_pular(s)
+		return
 	areas.pular = Rect2(1396, 12, 180, 80)
 	var cor := MENTA if jogo.sobre == "pular" else Color(Color("bda880"), 1.0 - 0.62 * smoothstep(0.92, 2.82, s))
 	_maiusculas("PULAR", 1463, 62, 16, cor, 3.0)
 	_linha(1512, 48, 1518, 56, cor, 1.6)
 	_linha(1512, 64, 1518, 56, cor, 1.6)
+
+
+func _segurando_pular(s: float) -> void:
+	areas.pular = Rect2(1306, 15, 269, 80)
+	var p: float = jogo.progresso_pular
+	if p > 0.85:
+		draw_rect(TELA, Color(Color("020708"), smoothstep(0.85, 1.0, p)))
+	var centro := Vector2(1532, 55)
+	var aceso := smoothstep(0.0, 0.14, p)
+	var fechar := smoothstep(0.84, 0.98, p)
+	var raio := 18.0 + 3.0 * aceso - 1.5 * fechar
+	var destaque := 1.0 if jogo.sobre == "pular" else aceso
+	var alfa := lerpf(1.0 - 0.49 * smoothstep(1.6, 3.3, s), 1.0, destaque)
+	var cor := Color(PALHA.lerp(MENTA, destaque), alfa)
+	_texto("Segure para pular", 1409, 62, 21, cor)
+	draw_arc(centro, raio, 0, TAU, 72, Color(cor, alfa * 0.49), 1.65, true)
+	if p > 0.0:
+		var fim := p * TAU - PI * 0.5
+		var ponta := centro + Vector2.from_angle(fim) * raio
+		_brilho(centro, 43, Color(MENTA, 0.18 * aceso + 0.36 * fechar))
+		draw_arc(centro, raio, -PI * 0.5, fim, 72, MENTA, 3.1, true)
+		_brilho(ponta, 15, Color(PALHA, 0.79 * aceso))
+		_estrela(ponta, 7.2 * aceso, MARFIM)
+		if fechar > 0.0:
+			draw_arc(centro, raio + 10 * fechar, 0, TAU, 72, Color(MENTA, sin(PI * fechar) * 0.64), 1.4, true)
+	for x in [-5.5, 1.5]:
+		var a := centro + Vector2(x + 1.5 * fechar, 0)
+		var seta := PackedVector2Array([a + Vector2(0, -6), a + Vector2(5.3, 0), a + Vector2(0, 6)])
+		draw_polyline(seta, cor, 2.1, true)
 
 
 func _intro():
@@ -301,7 +335,7 @@ func _intro():
 				* q
 			)
 			_texto(legenda[2], 800, 853, 32, Color(MARFIM, a))
-	if s < 26.68:
+	if s < 26.68 or jogo.progresso_pular > 0.0:
 		_pular(t)
 
 

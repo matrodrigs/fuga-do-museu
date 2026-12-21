@@ -176,6 +176,22 @@ func epilogo() -> void:
 	verificar(not fim.travessia.visible and cena.baia.abertura.visible, "Baía da abertura restaurada")
 	novo(jogo.Mapa.ECLIPSE, ROTAS[jogo.Mapa.ECLIPSE])
 	tecla(KEY_SPACE)
+	for i in 23:
+		jogo._process(1.0 / 60.0)
+	tecla(KEY_SPACE, false)
+	tecla(KEY_ENTER)
+	for i in 45:
+		jogo._process(1.0 / 60.0)
+	verificar(fim.em_cena(), "Pressões parciais não se somam")
+	jogo._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	for i in 20:
+		jogo._process(1.0 / 60.0)
+	verificar(fim.em_cena() and jogo.progresso_pular == 0, "Perder o foco cancela o pulo")
+	tecla(KEY_ENTER, false)
+	tecla(KEY_SPACE)
+	for i in 55:
+		jogo._process(1.0 / 60.0)
+	tecla(KEY_SPACE, false)
 	verificar(not fim.em_cena() and barco.is_visible_in_tree(), "Pular direto da porta para o resultado")
 	tecla(KEY_R)
 	verificar(jogo.modo == "jogo" and duarte.visible and not cena.baia.visible, "Recomeçar Eclipse")

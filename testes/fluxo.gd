@@ -103,7 +103,37 @@ func testar() -> void:
 		tecla(KEY_LEFT)
 		verificar(jogo.nivel == jogo.Mapa.PRIMEIRA, "A seleção não atravessa o cadeado")
 	tecla(KEY_ENTER)
-	tecla(KEY_ESCAPE)
+	tecla(KEY_ENTER, false)
+	jogo._process(0.05)
+	await process_frame
+	await process_frame
+	var pular: Vector2 = jogo.hud.areas.pular.get_center()
+	clique(pular)
+	for i in 12:
+		jogo._process(1.0 / 30.0)
+	verificar(jogo.abertura and jogo.progresso_pular > 0.4, "O anel avança sem interromper o filme")
+	clique(pular, MOUSE_BUTTON_LEFT, false)
+	for i in 25:
+		jogo._process(1.0 / 30.0)
+	verificar(jogo.abertura and jogo.progresso_pular == 0, "Soltar o clique cancela o pulo")
+	clique(pular)
+	jogo._process(0.05)
+	jogo._passar(Vector2.ZERO)
+	for i in 30:
+		jogo._process(1.0 / 30.0)
+	verificar(jogo.abertura and jogo.progresso_pular == 0, "Arrastar para fora cancela o pulo")
+	clique(pular, MOUSE_BUTTON_LEFT, false)
+	jogo.tempo_modo = jogo.Direcao.DURACAO - 1.45
+	clique(pular)
+	for i in 53:
+		jogo._process(1.0 / 60.0)
+	await process_frame
+	await process_frame
+	verificar(jogo.abertura and jogo.hud.areas.has("pular"), "O botão permanece até completar a pressão")
+	jogo._passar(pular + Vector2.RIGHT)
+	jogo._process(1.0 / 60.0)
+	clique(pular, MOUSE_BUTTON_LEFT, false)
+	verificar(jogo.modo == "jogo" and jogo.partida.estado.turno == 0, "Segurar o clique pula a abertura")
 	for k in "BV":
 		jogo._andar(k)
 		completar()
@@ -152,6 +182,11 @@ func testar() -> void:
 		jogo._agir("menu")
 		tecla(KEY_ENTER)
 		tecla(KEY_ESCAPE)
+		if n == jogo.Mapa.PRIMEIRA:
+			verificar(jogo.abertura, "Toque no Esc não pula a abertura")
+			for i in 55:
+				jogo._process(1.0 / 60.0)
+			tecla(KEY_ESCAPE, false)
 		verificar(jogo.modo == "jogo", "Pular o filme")
 		conferir_destinos()
 		jogo._process(1.0 / 60.0)

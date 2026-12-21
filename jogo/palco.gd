@@ -14,6 +14,7 @@ const Grafos = preload("res://interface/grafos.gd")
 const Som = preload("res://som/trilha.gd")
 const ALVO := Vector3(0, 0.58, 0)
 const OLHO := ALVO + Vector3(0, 21.70, 20.27)
+const TEMPO_PULAR := 0.9
 
 var direcao := Direcao.new()
 var desfecho := Desfecho.new()
@@ -31,6 +32,9 @@ var halo: MeshInstance3D
 var modo := "menu"
 var tempo := 0.0
 var tempo_modo := 0.0
+var progresso_pular := 0.0
+var corte_pular := 0.0
+var _comando_pular := 0
 var tempo_parado := 0.0
 var nivel := 0
 var mudo := false
@@ -56,6 +60,9 @@ var saindo := false
 var abertura: bool:
 	get:
 		return modo == "filme" and nivel == Mapa.PRIMEIRA
+var pulo_longo: bool:
+	get:
+		return abertura or (desfecho.epilogo and desfecho.em_cena())
 var intencao: String:
 	get:
 		return proximo if proximo != "" else foco
@@ -126,6 +133,10 @@ func _renderizar_plano(visiveis: Array[Node]) -> void:
 func _notification(evento: int) -> void:
 	if evento == NOTIFICATION_WM_CLOSE_REQUEST:
 		_encerrar()
+	elif evento == NOTIFICATION_WM_WINDOW_FOCUS_OUT or evento == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_comando_pular = 0
+	elif evento == NOTIFICATION_WM_MOUSE_EXIT and _comando_pular == MOUSE_BUTTON_LEFT:
+		_comando_pular = 0
 
 
 func _encerrar() -> void:
@@ -153,6 +164,9 @@ func _registrar() -> void:
 
 func _modo(novo: String) -> void:
 	var volta_a_capa := novo == "menu" and modo in ["regras", "creditos"]
+	_comando_pular = 0
+	progresso_pular = 0.0
+	corte_pular = 0.0
 	modo = novo
 	tempo_modo = 0.7 if volta_a_capa else 0.0
 	proximo = ""
@@ -507,6 +521,8 @@ func _destacar(opcao: String) -> void:
 func _passar(p: Vector2) -> void:
 	posicao_mouse = p
 	_destacar(_opcao(p))
+	if _comando_pular == MOUSE_BUTTON_LEFT and sobre != "pular":
+		_comando_pular = 0
 	if pode_escolher():
 		_selecionar(sobre if sobre in opcoes else (str(partida.estado.ladra) if sobre == "esperar" else ""))
 
@@ -533,20 +549,53 @@ func _direcao(dir: Vector2) -> void:
 		_selecionar(alvo)
 
 
+func _pedir_pulo(comando: int) -> void:
+	if not pulo_longo:
+		_agir("pular")
+	elif _comando_pular == 0:
+		_comando_pular = comando
+		progresso_pular = 0.0
+
+
+func _atualizar_pulo(delta: float) -> void:
+	if not pulo_longo:
+		_comando_pular = 0
+		progresso_pular = 0.0
+	elif _comando_pular == 0:
+		progresso_pular = move_toward(progresso_pular, 0.0, delta * 4.0)
+	else:
+		progresso_pular += delta / TEMPO_PULAR
+		if progresso_pular >= 1.0 or is_equal_approx(progresso_pular, 1.0):
+			_comando_pular = 0
+			progresso_pular = 0.0
+			_agir("pular")
+			corte_pular = 1.0
+
+
 func _input(ev: InputEvent) -> void:
 	if ev is InputEventMouseMotion:
 		teclado = false
 		_passar(ev.position)
 		return
-	if ev is InputEventMouseButton and ev.pressed:
+	if ev is InputEventMouseButton:
+		if not ev.pressed:
+			if ev.button_index == MOUSE_BUTTON_LEFT and _comando_pular == MOUSE_BUTTON_LEFT:
+				_comando_pular = 0
+			return
 		if ev.button_index == MOUSE_BUTTON_LEFT:
 			_passar(ev.position)
-			_agir(sobre)
+			if sobre == "pular":
+				_pedir_pulo(MOUSE_BUTTON_LEFT)
+			else:
+				_agir(sobre)
 		elif ev.button_index == MOUSE_BUTTON_RIGHT and modo in ["jogo", "captura"]:
 			_voltar()
 		return
-	if ev is InputEventKey and ev.pressed and not ev.echo:
-		_tecla(ev.keycode)
+	if ev is InputEventKey and not ev.echo:
+		if ev.pressed:
+			_tecla(ev.keycode)
+		elif ev.keycode == _comando_pular:
+			_comando_pular = 0
 
 
 func _tecla(k: Key) -> void:
@@ -559,16 +608,12 @@ func _tecla(k: Key) -> void:
 		_agir("som")
 		return
 	var ok := k in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]
-	if desfecho.em_cena():
-		if ok or k == KEY_ESCAPE:
-			_agir("pular")
-			return
-		if modo == "captura":
-			return
+	if (modo == "filme" or desfecho.em_cena()) and (ok or k == KEY_ESCAPE):
+		_pedir_pulo(k)
+		return
+	if modo == "captura" and desfecho.em_cena():
+		return
 	match modo:
-		"filme":
-			if ok or k == KEY_ESCAPE:
-				_agir("pular")
 		"menu":
 			if ok:
 				_agir("comecar")
@@ -755,8 +800,11 @@ func _observar(delta: float) -> void:
 
 func _process(dt: float) -> void:
 	tempo_modo += dt
+	corte_pular = move_toward(corte_pular, 0.0, dt * 5.0)
 	if modo in ["filme", "jogo", "captura", "fuga"]:
 		var delta := minf(0.0667, dt)
+		if _comando_pular or progresso_pular > 0.0:
+			_atualizar_pulo(dt)
 		var voltando := acao != null and acao.rebobinando
 		var anterior := acao.tempo if voltando else 0.0
 		if not voltando:
