@@ -29,6 +29,8 @@ func liberada(nivel: int) -> bool:
 
 
 func _chave(nivel: int) -> String:
+	if nivel == Mapa.VIGILIA:
+		return "vigilia"
 	return ("ronda" if Mapa.na_galeria(nivel) else "campanha") + str(nivel)
 
 
@@ -66,8 +68,10 @@ func registrar(partida: Partida) -> void:
 func retomar(partida: Partida) -> void:
 	var nivel := partida.mapa.nivel
 	for casa in percurso(nivel):
-		if partida.mover(casa).is_empty() or partida.estado.fim != "":
-			partida.iniciar(nivel)
-			return
-	if partida.estado.turno > 0:
-		partida.desfez = get_value(_chave(nivel), "desfez", false)
+		var passo := partida.mover(casa)
+		if passo.is_empty():
+			break
+		if passo.fim != "":
+			partida.desfazer()
+			break
+	partida.desfez = partida.estado.turno > 0 and get_value(_chave(nivel), "desfez", false)

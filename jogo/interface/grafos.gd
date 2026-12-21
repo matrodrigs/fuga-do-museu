@@ -53,7 +53,10 @@ func mostrar(partida: Partida) -> void:
 	_mapa = partida.mapa
 	_dados = partida.estado.duplicate()
 	_grafos = [partida.grafo_ladra, partida.grafo_policial]
-	_caminhos = [partida.caminho_ate_objetivo(), partida.perseguicao()]
+	var rota := partida.perseguicao()
+	if rota.back() != partida.alvo_da_perseguicao():
+		rota.clear()
+	_caminhos = [partida.caminho_ate_objetivo(), rota]
 	_luzes = [] if partida.estado.alerta else partida.feixe()
 	queue_redraw()
 
@@ -168,8 +171,14 @@ func _painel(lado: int) -> void:
 		descricao = "Menor tempo até a ladra. A ronda continua até o alarme."
 		if _dados.alerta:
 			descricao = "Em alerta, a inspetora busca o caminho de menor tempo."
-			if _caminhos[1].size() > 1 and _caminhos[1].back() != _dados.ladra:
-				descricao = "Vieira pode interceptar a rota de fuga após o giro."
+			if _dados.corte != "":
+				descricao = "Vieira tenta bloquear a passagem pelo ponto %s." % _dados.corte
+				if _dados.corte == _dados.policial:
+					descricao = "Vieira mantém a posição para interceptar Duarte."
+			if _dados.pista != "":
+				descricao = "Vieira investiga o último ponto onde viu Duarte."
+				if _dados.pista == _dados.policial:
+					descricao = "Vieira examina o local onde perdeu Duarte de vista."
 		if _dados.eco > 0:
 			descricao = (
 				"Vieira segue o som por mais %d %s." % [_dados.eco, "turno" if _dados.eco == 1 else "turnos"]
@@ -215,9 +224,13 @@ func _planta(tinta: Color) -> void:
 			draw_circle(Vector2(x, y), 1, Color(tinta, 0.13))
 
 
+func _posicao(ponto: String) -> Vector2:
+	return Vector2(290, 430) if ponto == "A" and _mapa.nivel == Mapa.VIGILIA else POS[ponto]
+
+
 func _aresta(trecho: String, peso: int, policial: bool, ativo: bool, inverter: bool, tinta: Color) -> void:
-	var a: Vector2 = POS[trecho[0]]
-	var b: Vector2 = POS[trecho[1]]
+	var a := _posicao(trecho[0])
+	var b := _posicao(trecho[1])
 	var meio := (a + b) / 2
 	var especial := trecho in [Mapa.DUTO, Mapa.SERVICO, _mapa.porta]
 	var base := Color(PALHA, 0.73) if especial else TRACO
@@ -244,7 +257,7 @@ func _aresta(trecho: String, peso: int, policial: bool, ativo: bool, inverter: b
 	if trecho == _mapa.porta:
 		_texto(CORPO, "Porta", 449, 364, 17, PALHA)
 	elif trecho == Mapa.DUTO:
-		_texto(CORPO, "Duto", 266, 430, 17, PALHA)
+		_texto(CORPO, "Duto", 169 if _mapa.nivel == Mapa.VIGILIA else 266, 430, 17, PALHA)
 	elif trecho == Mapa.SERVICO:
 		_texto(CORPO, "Serviço", 307, 447, 17, PALHA)
 
@@ -257,7 +270,7 @@ func _peso(centro: Vector2, peso: int, tinta: Color, destacar: bool) -> void:
 
 
 func _vertice(ponto: String, ativo: bool, policial: bool, tinta: Color) -> void:
-	var centro: Vector2 = POS[ponto]
+	var centro := _posicao(ponto)
 	var aqui_ladra: bool = _dados.ladra == ponto
 	var aqui_policial: bool = _dados.policial == ponto
 	var ocupado := aqui_ladra or aqui_policial
@@ -278,6 +291,8 @@ func _vertice(ponto: String, ativo: bool, policial: bool, tinta: Color) -> void:
 		_anel(centro, 19, destaque, 2)
 	_texto(_destaque, ponto, centro.x, centro.y - 1, 20, FUNDO if ocupado else MARFIM)
 	var desvio: Vector2 = ROTULOS.get(ponto, Vector2(0, -49 if centro.y < 430 else 49))
+	if _mapa.nivel == Mapa.VIGILIA and ponto in "AR":
+		desvio = Vector2(0, -48) if ponto == "A" else Vector2(52, -40)
 	var pos := centro + desvio
 	_texto(CORPO, _mapa.locais[ponto], pos.x, pos.y, 19, destaque if ocupado else MARFIM)
 
@@ -312,8 +327,10 @@ func _resumo(rota: Array, custo: int, policial: bool, tinta: Color, margem: int,
 		detalhe = "A inspetora tem a chave de D–R. A porta R–V custa dois turnos."
 		if _dados.abrindo != "":
 			detalhe = "A abertura da porta R–V já consumiu o primeiro dos dois turnos."
-	if not Mapa.na_galeria(_mapa.nivel):
+	if Mapa.SERVICO not in _mapa.rotas:
 		detalhe = "O cálculo considera as passagens deste turno."
+		if _mapa.nivel == Mapa.VIGILIA:
+			detalhe = "O duto B–D é exclusivo da ladra. A ponte gira a cada turno."
 		if policial and not _mapa.porta.is_empty():
 			detalhe = "Para a inspetora, a porta R–V custa dois turnos."
 		if rota.is_empty():
@@ -325,7 +342,7 @@ func _legenda() -> void:
 	const ICONES := [20, 18, 24, 44, 44, 28]
 	const ESPACO := 84
 	var itens := [
-		"Ladra", "Inspetora", "Custo do trecho", "Rota da ladra", "Som" if _dados.eco > 0 else "Perseguição"
+		"Ladra", "Inspetora", "Custo do trecho", "Rota da ladra", "Som" if _dados.eco > 0 else "Rota da inspetora"
 	]
 	if not _dados.alerta:
 		itens.append("Vigiado")

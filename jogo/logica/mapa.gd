@@ -5,7 +5,7 @@ enum { PRIMEIRA, TROCA, VIGILIA, JARDIM, ECOS, ASTROS, ECLIPSE, CONTRATEMPO }
 const RONDAS := [
 	{"sala": "Galeria da Lua", "nome": "Primeira ronda", "inicio": "P", "meta": 5},
 	{"sala": "Galeria da Lua", "nome": "Troca da guarda", "inicio": "C", "meta": 6},
-	{"sala": "Galeria da Lua", "nome": "Última vigília", "inicio": "F", "meta": 7},
+	{"sala": "Galeria da Lua", "nome": "Última vigília", "inicio": "F", "meta": 15},
 	{"sala": "Jardim de Inverno", "nome": "Flor de vidro", "inicio": "C", "meta": 7},
 	{"sala": "Salão dos Ecos", "nome": "O último acorde", "inicio": "P", "meta": 8},
 	{"sala": "Observatório", "nome": "Entre órbitas", "inicio": "R", "meta": 10},
@@ -13,6 +13,8 @@ const RONDAS := [
 	{"sala": "Cúpula da Noite", "nome": "Contratempo", "inicio": "Q", "meta": 11},
 ]
 const ORDEM := [PRIMEIRA, TROCA, JARDIM, ECOS, ASTROS, CONTRATEMPO, ECLIPSE, VIGILIA]
+const PASSADEIRA := Rect2(3.95, -3.27, 1.40, 6.54)
+const RAIO_PONTE := 2.061
 
 const POSICOES := {
 	"E": Vector3(-6.48, 0, 0),
@@ -76,6 +78,25 @@ func _init(indice: int):
 			for ponto in patrulha:
 				if ponto != "C":
 					luz[ponto] = [patrulha[ponto]]
+		VIGILIA:
+			posicoes.A = Vector3(-3.19, 0, 0)
+			posicoes.P = Vector3(3.86, 0, 0)
+			rotas = ["EB", "ED", "AD", "AR", PORTA, "RF", "RP", "VQ", "QP", "PC", "FC", "CS", "BV", DUTO]
+			locais.merge(
+				{"A": "Teclas", "B": "Gramofone", "R": "Eixo", "P": "Lótus", "Q": "Camélia", "C": "Teclas"}, true
+			)
+			patrulha = {
+				"F": "C", "C": "P", "P": "Q", "Q": "P", "S": "C", "V": "Q",
+				"R": "P", "A": "R", "D": "A", "E": "B", "B": "E"
+			}
+			for ponto in patrulha:
+				luz[ponto] = [patrulha[ponto]]
+			ponte = true
+			flores = "PQ"
+			abre = "BV"
+			fecha = "CS"
+			notas = "AC"
+			duracao_eco = 2
 		JARDIM:
 			rotas = [
 				"EA", "EB", "ED", "AB", "AD", "BV", "AR", "DF", PORTA, "RF", "VQ", "RP", "FC", "QP", "PC", "PS"
@@ -126,6 +147,8 @@ func _init(indice: int):
 			luz = {}
 			for k in patrulha:
 				luz[k] = [patrulha[k]]
+			luz.A = ["B"]
+			luz.D = ["E"]
 			ponte = true
 		CONTRATEMPO, ECLIPSE:
 			posicoes.merge(
@@ -205,6 +228,21 @@ func _init(indice: int):
 				fecha = "CS"
 	if ponte:
 		porta = ""
+
+
+func piso(posicao: Vector3) -> String:
+	var p := Vector2(posicao.x, posicao.z)
+	if ponte and p.length_squared() < RAIO_PONTE * RAIO_PONTE:
+		return "metal"
+	if DUTO in rotas and absf(p.x - posicoes.B.x) < 0.568 and absf(absf(p.y) - 2.625) < 0.568:
+		return "metal"
+	if nivel == TROCA and PASSADEIRA.has_point(p):
+		return "veludo"
+	if nivel == ECOS:
+		return "madeira"
+	if nivel == JARDIM:
+		return "lajota"
+	return ""
 
 
 func passagem(trecho: String, flor: bool, turno: int, policial := false) -> bool:

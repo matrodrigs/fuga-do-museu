@@ -25,7 +25,8 @@ func iniciar(nivel: int = Mapa.TROCA) -> void:
 		"broche": false,
 		"alerta": false,
 		"abrindo": "",
-		"corte": false,
+		"pista": "",
+		"corte": "",
 		"fim": "",
 		"turno": 0,
 		"visto": false,
@@ -62,7 +63,8 @@ func prever(destino: String) -> Dictionary:
 	if estado.fim != "" or (destino != estado.ladra and not grafo_ladra[estado.ladra].has(destino)):
 		return {}
 	var proximo := estado.duplicate()
-	proximo.corte = false
+	proximo.corte = ""
+	proximo.pista = ""
 	proximo.turno += 1
 	proximo.ladra = destino
 	var policial: String = estado.policial
@@ -76,6 +78,7 @@ func prever(destino: String) -> Dictionary:
 	var iluminado: bool = destino in feixe()
 	proximo.visto = estado.visto or (iluminado and not proximo.broche)
 	proximo.alerta = estado.alerta or proximo.broche or iluminado
+	proximo.pista = _ultima_pista(destino)
 	var caminhos := grafo_policial
 	if destino != estado.ladra:
 		if destino in mapa.flores:
@@ -84,6 +87,12 @@ func prever(destino: String) -> Dictionary:
 		if destino in mapa.notas:
 			proximo.eco = mapa.duracao_eco
 	_reagir(proximo, caminhos)
+	if proximo.alerta and Mapa.na_galeria(mapa.nivel) and destino not in "EBD":
+		if proximo.policial != "E":
+			proximo.pista = ""
+		elif policial != "E":
+			proximo.pista = destino
+			proximo.corte = ""
 	if proximo.eco > 0:
 		proximo.eco = 0 if proximo.policial == Mapa.GRAMOFONE else proximo.eco - 1
 	if proximo.policial == destino:
@@ -124,6 +133,20 @@ func anterior_ao_movimento() -> Dictionary:
 	return estado
 
 
+func _ultima_pista(destino: String) -> String:
+	if not estado.alerta or not Mapa.na_galeria(mapa.nivel):
+		return ""
+	if Mapa.liga(Mapa.DUTO, estado.ladra, destino):
+		return estado.ladra
+	if destino in grafo_policial[estado.policial]:
+		return ""
+	if estado.policial == "E":
+		return estado.ladra if estado.ladra in "BD" or estado.pista == "" else estado.pista
+	if estado.pista != "" and destino in "EBD":
+		return "E" if estado.pista == estado.policial else estado.pista
+	return estado.ladra if destino == "E" else ""
+
+
 func _reagir(proximo: Dictionary, caminhos: Dictionary) -> void:
 	var origem: String = proximo.policial
 	if proximo.abrindo != "":
@@ -133,6 +156,8 @@ func _reagir(proximo: Dictionary, caminhos: Dictionary) -> void:
 	var alvo: String
 	if proximo.eco > 0:
 		alvo = Mapa.GRAMOFONE
+	elif proximo.pista != "":
+		alvo = proximo.pista
 	elif not proximo.alerta:
 		alvo = mapa.patrulha[origem]
 		if caminhos[origem].has(alvo):
@@ -140,7 +165,8 @@ func _reagir(proximo: Dictionary, caminhos: Dictionary) -> void:
 			return
 	else:
 		alvo = _interceptar(proximo, caminhos)
-		proximo.corte = alvo != proximo.ladra
+		if alvo != proximo.ladra:
+			proximo.corte = alvo
 	var caminho := Caminhos.dijkstra(caminhos, origem, alvo)
 	if caminho.size() <= 1:
 		return
@@ -153,15 +179,32 @@ func _reagir(proximo: Dictionary, caminhos: Dictionary) -> void:
 
 func _interceptar(atual: Dictionary, caminhos: Dictionary) -> String:
 	var ladra: String = atual.ladra
-	if not atual.broche or mapa.nivel != Mapa.ECLIPSE:
+	var origem: String = atual.policial
+	if not atual.broche or mapa.nivel in [Mapa.PRIMEIRA, Mapa.ECOS]:
 		return ladra
-	var alcance: Dictionary = caminhos[atual.policial]
+	var alcance: Dictionary = caminhos[origem]
 	if alcance.has(ladra):
 		return ladra
-	var apos_giro := mapa.grafo(false, atual.flor, estado.turno + 1)
-	var fuga := Caminhos.busca_em_largura(apos_giro, ladra, "S")
+	var futuro := mapa.grafo(false, atual.flor, atual.turno)
+	if atual.flor:
+		for placa in mapa.flores:
+			if alcance.has(placa) and futuro[ladra].has(placa):
+				return placa
+		return ladra
+	if mapa.nivel == Mapa.JARDIM:
+		return ladra
+	if mapa.nivel == Mapa.ASTROS:
+		return origem if futuro[origem].has(ladra) else ladra
+	if mapa.ponte and origem == "R" and ladra in "AF" and futuro.R.has(ladra):
+		return origem
+	if mapa.nivel == Mapa.TROCA and origem in "DE" and ladra in "QV":
+		return "C"
+	if mapa.nivel == Mapa.VIGILIA and ladra in "BVDE":
+		return "C"
+	var fuga := Caminhos.busca_em_largura(futuro, ladra, "S")
 	if fuga.size() > 2 and alcance.has(fuga[1]):
-		return fuga[1]
+		if mapa.nivel != Mapa.CONTRATEMPO or fuga[1] in "QPC":
+			return fuga[1]
 	return ladra
 
 
@@ -170,8 +213,16 @@ func caminho_ate_objetivo() -> Array:
 	return Caminhos.busca_em_largura(grafo_ladra, estado.ladra, objetivo)
 
 
+func alvo_da_perseguicao() -> String:
+	if estado.eco > 0:
+		return Mapa.GRAMOFONE
+	if estado.pista != "":
+		return estado.pista
+	return estado.corte if estado.corte != "" else estado.ladra
+
+
 func perseguicao() -> Array:
-	var alvo := Mapa.GRAMOFONE if estado.eco > 0 else _interceptar(estado, grafo_policial)
+	var alvo := alvo_da_perseguicao()
 	if estado.abrindo != "" and estado.fim == "":
 		return [estado.policial] + Caminhos.dijkstra(grafo_policial, estado.abrindo, alvo)
 	return Caminhos.dijkstra(grafo_policial, estado.policial, alvo)

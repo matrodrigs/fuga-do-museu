@@ -2,9 +2,9 @@ extends SceneTree
 
 const Mapa = preload("res://logica/mapa.gd")
 const Partida = preload("res://logica/partida.gd")
-const VITORIAS := {"P": "BVQPS", "C": "BVRFCS", "F": "BBBVQPS"}
-const ARMADILHAS := {"P": "BVR", "C": "BVQ", "F": "BVQ"}
-const FUGAS_ATE_SETE := {"P": {5: 1, 6: 1, 7: 4}, "C": {6: 2, 7: 11}, "F": {7: 12}}
+const VITORIAS := {"P": "BVQPS", "C": "BVRFCS", "F": "DARVQVBEDBVRPCS"}
+const ARMADILHAS := {"P": "BVR", "C": "BVQ", "F": "DARVQP"}
+const FUGAS_ATE_SETE := {"P": {5: 1, 6: 1, 7: 4}, "C": {6: 1, 7: 8}, "F": {}}
 
 var verificacoes := 0
 var falhas := 0
@@ -15,6 +15,8 @@ func _initialize() -> void:
 	_previa_e_porta()
 	_espera_ou_duto()
 	_alerta()
+	_despiste()
+	_interceptacao()
 	_sem_caminho()
 	_salas()
 	_campanha()
@@ -105,7 +107,7 @@ func _alerta() -> void:
 	_verificar(isca.visto and isca.alerta and not isca.broche, "Detecção prévia")
 	_verificar(isca.policial == "F", "Isca chama a inspetora")
 	_verificar(p.desfazer() and not p.estado.visto, "Desfazer detecção")
-	for ponto in "DBVQPS":
+	for ponto in "DBBVQPS":
 		p.mover(ponto)
 	_verificar(p.estado.fim == "fuga" and p.estado.visto, "A isca perde o bônus")
 	p.iniciar()
@@ -120,6 +122,79 @@ func _alerta() -> void:
 	_verificar(p.prever("S").policial == "C" and p.prever("S").fim == "fuga", "Fuga antes da reação")
 	p.estado.policial = "S"
 	_verificar(p.prever("S").fim == "captura", "Saída ocupada")
+
+
+func _despiste() -> void:
+	var p := Partida.new()
+	p.iniciar(Mapa.PRIMEIRA)
+	for destino in "BBBVB":
+		p.mover(destino)
+	var antes := p.estado
+	var busca := p.prever("D")
+	_verificar(busca.policial == "V", "Vieira segue até a grade por onde Duarte sumiu")
+	_verificar(p.estado == antes and p.mover("D") == busca, "Prévia da investigação")
+	_verificar(p.perseguicao() == ["V", "B"], "Dijkstra aponta para o último ponto visto")
+	_verificar(p.desfazer() and p.estado == antes, "Desfazer o despiste")
+	p.mover("D")
+	p.mover("D")
+	_verificar(p.estado.policial == "B" and p.perseguicao() == ["B"], "A inspetora confere a grade")
+	p.mover("F")
+	_verificar(p.perseguicao().back() == "F", "Perseguição retomada ao sair da cobertura")
+	p.iniciar(Mapa.TROCA)
+	p.mover("D")
+	p.mover("E")
+	_verificar(p.perseguicao() == ["D"], "O biombo oculta a entrada da galeria")
+	_verificar(p.prever("E").fim == "captura", "Esperar à vista da inspetora é arriscado")
+	p.iniciar(Mapa.PRIMEIRA)
+	for k in "BBVBV":
+		p.mover(k)
+	_verificar(p.estado.pista == "V" and p.estado.policial == "E", "Vieira também perde a visão atrás do biombo")
+	for k in "QRV":
+		_verificar(p.prever(k).policial == "B", "A escolha oculta de Duarte não altera o primeiro passo de Vieira")
+	p.mover("R")
+	_verificar(p.estado.pista == "" and p.alvo_da_perseguicao() == "R", "Visão recuperada ao contornar o biombo")
+	p.iniciar(Mapa.VIGILIA)
+	for k in "DARVQVBDDBVQ":
+		p.mover(k)
+	_verificar(p.estado.ladra == "Q" and p.estado.pista == "V", "A ponte parada não revela o destino escondido")
+	_verificar(p.perseguicao().back() == "V", "A rota permanece na última pista visível")
+
+
+func _interceptacao() -> void:
+	var p := Partida.new()
+	for ponto in "DBV":
+		p.mover(ponto)
+	_verificar(p.perseguicao() == ["F", "C"], "A troca da guarda protege o corredor")
+	p.mover("Q")
+	_verificar(p.prever("P").fim == "captura", "A isca precisa de tempo para funcionar")
+	p.iniciar(Mapa.JARDIM)
+	for ponto in "BVRAD":
+		p.mover(ponto)
+	_verificar(p.estado.flor and p.estado.corte and p.estado.policial == "F", "Antecipar a placa de lótus")
+	p.iniciar(Mapa.ASTROS)
+	p.mover("B")
+	_verificar(p.feixe() == ["B"] and p.prever("B").fim == "captura", "Vieira confere o Atlas")
+	p.mover("E")
+	_verificar(p.feixe() == ["E"] and p.prever("E").fim == "captura", "A lanterna varre a entrada")
+	p.iniciar(Mapa.ASTROS)
+	for ponto in "BEAARVVR":
+		p.mover(ponto)
+	var antes := p.estado
+	var espera := p.mover("R")
+	_verificar(espera.corte and espera.policial == antes.policial, "Vieira aguarda a ponte na vitrine")
+	_verificar(p.prever("R").fim == "captura", "A ponte aproxima a inspetora")
+	_verificar(p.desfazer() and p.estado == antes, "Repor o sentido da ponte e a tática")
+	p.iniciar(Mapa.CONTRATEMPO)
+	for ponto in "DADARVQ":
+		p.mover(ponto)
+	_verificar(p.estado.corte and p.estado.policial == "P", "Vieira defende a passagem depois do eco")
+	p.iniciar(Mapa.VIGILIA)
+	for k in "DARV":
+		p.mover(k)
+	_verificar(p.estado.corte == "C" and p.estado.policial == "C", "Vieira defende o corredor da galeria")
+	for k in "QVBEDB":
+		p.mover(k)
+	_verificar(p.estado.pista == "D" and p.estado.flor, "Duto com a saída bloqueada")
 
 
 func _sem_caminho() -> void:
@@ -198,6 +273,17 @@ func _campanha() -> void:
 		anterior = minimo
 		nivel = Mapa.seguinte(nivel)
 	_verificar(nivel == -1 and Mapa.seguinte(Mapa.VIGILIA) == -1, "Desafio extra fora da campanha")
+	p.iniciar(Mapa.VIGILIA)
+	var extra := _menor_fuga(p)
+	_verificar(extra == Mapa.RONDAS[Mapa.VIGILIA].meta and extra > anterior, "Meta da Última vigília")
+	p.iniciar(Mapa.VIGILIA)
+	for casa in "DARFFCFCPQVQPCS":
+		p.mover(casa)
+	_verificar(p.estado.fim == "fuga" and p.estado.turno == extra, "Segunda solução sem usar o duto")
+	p.iniciar(Mapa.VIGILIA)
+	for casa in "DADADADBEBDARVQVBEDBVRPCS":
+		p.mover(casa)
+	_verificar(p.estado.fim == "fuga", "A patrulha libera o acesso à ponte depois de três distrações")
 
 
 func _menor_fuga(p: Partida) -> int:
@@ -239,7 +325,7 @@ func _desafio(inicio: String) -> void:
 	p.iniciar(nivel)
 	var contagem := {}
 	_enumerar(p, contagem)
-	_verificar(contagem.keys().min() == VITORIAS[inicio].length(), "Fuga mínima de " + inicio)
+	_verificar(Mapa.RONDAS[nivel].meta == VITORIAS[inicio].length(), "Fuga mínima de " + inicio)
 	_verificar(contagem == FUGAS_ATE_SETE[inicio], "Fugas até sete turnos em " + inicio)
 
 
