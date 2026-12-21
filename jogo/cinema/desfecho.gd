@@ -4,9 +4,9 @@ const Direcao = preload("res://cinema/direcao.gd")
 const Personagem = preload("res://personagens/personagem.gd")
 const Forma = preload("res://geometria/formas.gd")
 const FUGA := 5.94
-const EXPOSICAO := 6.0
-const AURORA := 15.0
-const EPILOGO := 20.75
+const EXPOSICAO := 2.3
+const EMBARQUE := 4.7
+const EPILOGO := 27.0
 const CAPTURA := 4.18
 const VIRADA := 0.87
 const RETRATO := 3.556
@@ -30,6 +30,7 @@ var ganhou := false
 var epilogo := false
 var duracao := 0.0
 var caminho := Curve3D.new()
+var travessia := preload("res://cinema/travessia.gd").new()
 var fase: float
 var porta: Node3D
 var vao: Node3D
@@ -40,6 +41,8 @@ var sol := DirectionalLight3D.new()
 func montar(palco) -> void:
 	jogo = palco
 	direcao = jogo.direcao
+	direcao.baia.add_child(travessia)
+	travessia.montar(jogo)
 	porta = jogo.sala.batente.get_parent()
 	vista_original = direcao.terraco.global_transform
 	caminho.bake_interval = 0.021
@@ -177,6 +180,8 @@ func sair() -> void:
 	if not ativo:
 		return
 	ativo = false
+	if epilogo:
+		travessia.sair()
 	jogo.som.parar_efeitos()
 	epilogo = false
 	_passagem(false)
@@ -191,12 +196,12 @@ func rodar(t: float) -> void:
 	direcao.reflexo = 0.0
 	direcao.facho = 0.0
 	var final := epilogo and t >= EXPOSICAO
-	direcao.exposicao.visible = final and t < AURORA
-	direcao.baia.visible = final and t >= AURORA
+	direcao.exposicao.visible = final and t < EMBARQUE
+	direcao.baia.visible = final and t >= EMBARQUE
 	ladra.visible = not final
 	direcao.terraco.visible = ganhou and not final
 	sol.visible = ganhou and t >= VIRADA and not final
-	jogo.sala.visible = not ganhou or t < VIRADA
+	jogo.sala.visible = not ganhou or t < VIRADA or direcao.exposicao.visible
 	direcao.poeira.visible = not direcao.baia.visible
 	inspetora.visible = not ganhou
 	_passagem(ganhou and t < VIRADA)
@@ -205,8 +210,7 @@ func rodar(t: float) -> void:
 	if direcao.exposicao.visible:
 		direcao.exposicao.rodar(t - EXPOSICAO)
 	elif direcao.baia.visible:
-		direcao.tela.hide()
-		direcao.baia.rodar(t - AURORA, true)
+		travessia.rodar(t)
 	elif ganhou:
 		_fuga(t, ladra)
 	else:

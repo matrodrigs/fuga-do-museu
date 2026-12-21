@@ -136,26 +136,50 @@ func epilogo() -> void:
 	novo(jogo.Mapa.ECLIPSE, ROTAS[jogo.Mapa.ECLIPSE])
 	var cena = jogo.direcao
 	var fim = jogo.desfecho
-	verificar(fim.epilogo and jogo.som.FX.epilogo.get_length() >= fim.duracao, "Música até o amanhecer")
-	avancar(4.12)
-	verificar(cena.terraco.visible and jogo.atores[0].visible, "Duarte no terraço")
-	for tempo in [6.15, 9.85, 10.2, 13.96]:
-		avancar(tempo)
-		verificar(cena.exposicao.visible and not cena.terraco.visible, "Revelação da autoria")
-		verificar(not jogo.atores[0].visible and not jogo.sala.visible, "Vitrine sem a sala do jogo")
-	verificar(cena.reflexo > 0.7, "Brilho na joia de Helena")
-	jogo.tempo_modo = 16.0
-	jogo._process(0.01)
-	verificar(cena.baia.visible and not cena.exposicao.visible and not cena.tela.visible, "Baía ao amanhecer")
-	tecla(KEY_SPACE)
+	var barco = fim.travessia.lancha
+	var pilota = fim.travessia.pilota
+	var duarte = jogo.atores[0]
+	verificar(fim.epilogo and jogo.som.FX.epilogo.get_length() >= fim.duracao, "Música até a fuga na baía")
+	avancar(1.55)
+	verificar(cena.terraco.visible and duarte.visible, "Duarte no terraço")
+	avancar(3.8)
+	verificar(cena.exposicao.visible and not cena.terraco.visible, "Desenho de Helena na vitrine")
+	verificar(not duarte.visible and jogo.sala.vitrine.is_visible_in_tree(), "Expositor original de Eclipse")
+	verificar(not jogo.sala.vitrine.joia.visible, "O desenho ocupa o lugar do broche")
+	avancar(5.5)
+	verificar(cena.baia.visible and not cena.exposicao.visible and barco.is_visible_in_tree(), "Embarque")
+	verificar(not cena.baia.abertura.visible and duarte.visible, "Baía da fuga")
+	avancar(7.21)
+	verificar(pilota.chave.rotation.z < -0.8, "Duarte gira a chave")
+	avancar(9.264)
+	verificar(duarte.joia.is_visible_in_tree() and cena.reflexo > 0.5, "Broche na mão de Duarte")
+	avancar(13.77)
+	verificar(
+		not duarte.joia.is_visible_in_tree() and pilota.manete.rotation.x < -0.5,
+		"Acelera com o broche guardado"
+	)
+	avancar(16.65)
+	verificar(barco.position.z < -24 and fim.travessia.espuma.visible, "Lancha em velocidade")
+	verificar(barco.to_local(duarte.position).length() < 1.0, "Pilota acompanha a curva")
+	avancar(18.93)
+	verificar(jogo.atores[1].visible and jogo.lanterna.visible and not duarte.visible, "Vieira no cais")
+	var altura: float = jogo.lanterna.position.y
+	avancar(21.21)
+	verificar(jogo.lanterna.position.y < altura - 0.1, "Vieira abaixa a lanterna")
+	avancar(25.0)
+	verificar(duarte.visible and not jogo.lanterna.visible and barco.position.z < -125, "Fuga na baía")
+	verificar(cena.lente.get_shader_parameter("potencia") == 0.0, "Sem facho na panorâmica")
+	avancar(fim.duracao + 0.6)
 	verificar(not fim.em_cena() and cena.baia.visible, "Resultado sobre a baía")
 	tecla(KEY_ENTER)
 	verificar(jogo.modo == "menu" and not cena.baia.visible, "Encerramento da campanha")
+	verificar(not fim.travessia.visible and cena.baia.abertura.visible, "Baía da abertura restaurada")
 	novo(jogo.Mapa.ECLIPSE, ROTAS[jogo.Mapa.ECLIPSE])
 	tecla(KEY_SPACE)
-	verificar(not fim.em_cena() and not jogo.atores[0].visible, "Pular direto da porta para o resultado")
+	verificar(not fim.em_cena() and barco.is_visible_in_tree(), "Pular direto da porta para o resultado")
 	tecla(KEY_R)
-	verificar(jogo.modo == "jogo" and jogo.atores[0].visible and not cena.baia.visible, "Recomeçar Eclipse")
+	verificar(jogo.modo == "jogo" and duarte.visible and not cena.baia.visible, "Recomeçar Eclipse")
+	verificar(is_zero_approx(duarte.rotation.x) and is_zero_approx(duarte.rotation.z), "Inclinação restaurada")
 
 
 func fugas() -> void:

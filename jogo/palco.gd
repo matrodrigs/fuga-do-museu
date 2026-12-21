@@ -108,7 +108,8 @@ func _preparar_planos() -> void:
 		_renderizar_plano(visiveis)
 	direcao.desativar()
 	desfecho.iniciar(true)
-	for t in [0.0, 1.26]:
+	desfecho.epilogo = true
+	for t in [0.0, 1.26, 3.3, 14.8]:
 		direcao.anterior = t
 		desfecho.rodar(t)
 		_renderizar_plano(visiveis)
@@ -662,6 +663,8 @@ func _lanterna() -> void:
 
 
 func _direcionar(centro: Vector3) -> void:
+	if direcao.tela.visible:
+		direcao.lente.set_shader_parameter("potencia", direcao.facho if lanterna.visible else 0.0)
 	if not lanterna.visible:
 		return
 	var rig = atores[1]
@@ -680,7 +683,6 @@ func _direcionar(centro: Vector3) -> void:
 	lanterna.spot_angle = 11.0 - foco_luz * (6.6 if foco_luz < 0.0 else 1.7)
 	centro = origem - lanterna.global_basis.z * alcance
 	if direcao.tela.visible:
-		direcao.lente.set_shader_parameter("potencia", direcao.facho)
 		direcao.lente.set_shader_parameter("lanterna", origem)
 		direcao.lente.set_shader_parameter("destino", centro)
 	halo.position = origem

@@ -590,7 +590,7 @@ func rodar(tempo: float) -> void:
 	_sinal(t, 25.11, "tecido")
 	if t < 3.54:
 		tela.hide()
-		baia.rodar(tempo, false)
+		baia.rodar(tempo)
 	elif t < 7.53:
 		_helena(t)
 	elif t < 10.95:

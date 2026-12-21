@@ -758,9 +758,10 @@ func _resultado():
 	if t < fim:
 		if t > 0.076:
 			_pular(t)
-		if final.epilogo and absf(t - final.EXPOSICAO) < 0.48:
-			draw_rect(TELA, Color(Color("010304"), 1.0 - smoothstep(0.0, 0.48, absf(t - final.EXPOSICAO))))
-		if fuga and t > 3.79 and t < 5.665:
+		if final.epilogo:
+			var a := smoothstep(22.7, 23.27, t) * (1.0 - smoothstep(25.91, 26.52, t))
+			_texto("Eu te prometi que traria a Lua de volta, mãe.", 800, 853, 32, Color(MARFIM, a))
+		elif fuga and t > 3.79 and t < 5.665:
 			var a := smoothstep(3.79, 4.235, t) * (1.0 - smoothstep(5.238, 5.665, t))
 			_texto("Consegui, mãe.", 800, 853, 32, Color(MARFIM, a))
 		elif not fuga and t > 0.727 and t < 2.45:
@@ -785,7 +786,7 @@ func _resultado():
 			_los(Vector2(x + s * 154.0, 147), 3.2, BRONZE, true)
 		frase = "Desta vez, levo o nome dela comigo." if tem_proxima else "Amanhã, todos conhecerão a ourives."
 		if final.epilogo:
-			frase = "Agora a Lua leva o seu nome, mãe."
+			frase = "Para Helena Duarte."
 	else:
 		_cenefa(x, 143.0, 142.0)
 	_maiusculas(
