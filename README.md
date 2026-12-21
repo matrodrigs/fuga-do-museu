@@ -5,15 +5,15 @@
 O museu exibe o broche lunar sem dar crédito a Helena Duarte, a ourives que o criou.
 Na última ronda da noite, a filha de Helena entra na galeria para levar a joia de volta para casa.
 
-[Trailer (56 s)](#trailer) · [Como executar](#como-executar) · [Controles](#controles) · [Grafos](#grafos) · [Créditos](#créditos)
+[Demonstração](#demonstração) · [Como executar](#como-executar) · [Controles](#controles) · [Grafos](#grafos) · [Créditos](#créditos)
 
-[![Assistir ao trailer de Fuga do Museu](.github/trailer.webp)](#trailer)
+![Fuga do Museu — Duarte com o broche lunar e a inspetora Vieira ao fundo](.github/capa.webp)
 
 Em **Fuga do Museu**, cada movimento dá à inspetora Vieira a chance de reagir.
 Escolha quando avançar, quando esperar e por onde fugir depois de abrir a vitrine.
 São sete fases em cinco salas e um desafio extra. Cada vitória libera a fase seguinte.
 
-## Trailer
+## Demonstração
 
 https://github.com/user-attachments/assets/efec3e78-fd29-42c6-9f5a-606fc134a640
 
