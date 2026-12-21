@@ -1,0 +1,659 @@
+extends Node3D
+
+const Direcao = preload("res://cinema/direcao.gd")
+const Desfecho = preload("res://cinema/desfecho.gd")
+const Trajeto = preload("res://personagens/trajeto.gd")
+const AnimacaoTurno = preload("res://animacao_turno.gd")
+const Mapa = preload("res://logica/mapa.gd")
+const Forma = preload("res://geometria/formas.gd")
+const Personagem = preload("res://personagens/personagem.gd")
+const Partida = preload("res://logica/partida.gd")
+const Museu = preload("res://cenarios/museu.gd")
+const Interface = preload("res://interface/painel.gd")
+const Grafos = preload("res://interface/grafos.gd")
+const Som = preload("res://som/trilha.gd")
+const ALVO := Vector3(0, 0.58, 0)
+const OLHO := ALVO + Vector3(0, 21.70, 20.27)
+
+var direcao := Direcao.new()
+var desfecho := Desfecho.new()
+var camera := Camera3D.new()
+var sala := Museu.new()
+var partida := Partida.new()
+var som := Som.new()
+var hud := Interface.new()
+var grafos := Grafos.new()
+var atores: Array[Personagem] = [Personagem.new(), Personagem.new()]
+var lanterna := SpotLight3D.new()
+var feixe := ImmediateMesh.new()
+var recorte := MeshInstance3D.new()
+var halo: MeshInstance3D
+var modo := "menu"
+var tempo := 0.0
+var tempo_modo := 0.0
+var nivel := 0
+var mudo := false
+var alvo_luz := Vector3.ZERO
+var passo := [0.0, 0.0]
+var acao: AnimacaoTurno
+var opcoes := []
+var pontos := {}
+var foco := ""
+var sobre := ""
+var memoria := preload("res://logica/progresso.gd").new()
+var posicao_mouse := Vector2(-50, -50)
+var teclado := false
+var ultimo_turno: AnimacaoTurno
+var acabamento := ShaderMaterial.new()
+var papel := ColorRect.new()
+var brilho := 0.0
+var mensagem := ""
+var aviso := 0.0
+var salvar := true
+var saindo := false
+var abertura: bool:
+	get:
+		return modo == "filme" and nivel == Mapa.PRIMEIRA
+
+
+func _ready() -> void:
+	get_tree().auto_accept_quit = false
+	if salvar:
+		memoria.load("user://galeria.cfg")
+	memoria.carregar()
+	nivel = memoria.ultima
+	mudo = memoria.get_value("jogo", "mudo", false)
+	add_child(camera)
+	camera.current = true
+	add_child(sala)
+	sala.montar(camera)
+	for i in 2:
+		add_child(atores[i])
+		atores[i].montar(i == 1)
+		Forma.sombra(atores[i], Vector3(0, 0.012, 0), Vector2(0.99, 1.4), 0.77)
+	_lanterna()
+	add_child(direcao)
+	direcao.montar(self)
+	desfecho.montar(self)
+	_acabamento()
+	add_child(som)
+	som.silenciar(mudo)
+	var tela := CanvasLayer.new()
+	add_child(tela)
+	hud.jogo = self
+	tela.add_child(hud)
+	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	tela.add_child(grafos)
+	grafos.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	grafos.hide()
+	_iniciar()
+	_modo("menu")
+
+
+func _notification(evento: int) -> void:
+	if evento == NOTIFICATION_WM_CLOSE_REQUEST:
+		_encerrar()
+
+
+func _encerrar() -> void:
+	if saindo:
+		return
+	saindo = true
+	set_process(false)
+	set_process_input(false)
+	som.encerrar()
+	await get_tree().create_timer(0.18).timeout
+	get_tree().quit()
+
+
+func _guardar() -> void:
+	if not salvar:
+		return
+	memoria.set_value("jogo", "mudo", mudo)
+	memoria.save("user://galeria.cfg")
+
+
+func _registrar() -> void:
+	memoria.registrar(partida)
+	_guardar()
+
+
+func _modo(novo: String) -> void:
+	var volta_a_capa := novo == "menu" and modo in ["regras", "creditos"]
+	modo = novo
+	tempo_modo = 0.7 if volta_a_capa else 0.0
+	_selecionar("")
+	_destacar("")
+	teclado = false
+	hud.limpar()
+	grafos.visible = modo == "grafos"
+	var cena_3d := modo not in ["menu", "regras", "creditos", "grafos"]
+	get_viewport().disable_3d = not cena_3d
+	papel.visible = cena_3d
+	sala.visible = cena_3d
+	for a in atores:
+		a.visible = sala.visible
+	if modo == "grafos":
+		grafos.mostrar(partida)
+	match modo:
+		"menu":
+			som.musica("menu")
+		"filme":
+			som.musica("intro" if abertura else "ronda", nivel)
+		"jogo":
+			var e := acao.antes if acao != null and not acao.chegou else partida.estado
+			som.musica("alerta" if e.alerta else "ronda", nivel)
+		"pausa", "ajuda", "grafos":
+			som.musica("pausa")
+		"captura":
+			som.musica("captura")
+			desfecho.iniciar(false)
+		"fuga":
+			som.musica("fim")
+			desfecho.iniciar(true)
+			som.efeito("epilogo" if desfecho.epilogo else "vitoria")
+
+
+func _iniciar(continuar := false) -> void:
+	ultimo_turno = null
+	partida.iniciar(nivel)
+	if continuar:
+		memoria.retomar(partida)
+	sala.preparar(partida.mapa)
+	passo = [PI, 0.0]
+	_restaurar()
+
+
+func _restaurar() -> void:
+	desfecho.sair()
+	direcao.desativar()
+	_tabuleiro()
+	var e := partida.estado
+	acao = null
+	brilho = 0.0
+	aviso = 0.0
+	acabamento.set_shader_parameter("rebobinar", 0.0)
+	opcoes = partida.destinos()
+	atores[0].position = partida.mapa.posicoes[e.ladra]
+	atores[1].position = partida.mapa.posicoes[e.policial]
+	var anterior := partida.anterior_ao_movimento()
+	if anterior.ladra == e.ladra:
+		atores[0].rotation.y = -1.92
+	elif e.broche and not anterior.broche:
+		atores[0].rotation.y = 0.0
+	else:
+		atores[0].rotation.y = Mapa.rumo(partida.mapa.posicoes[anterior.ladra], atores[0].position)
+	alvo_luz = alvo_da_lanterna()
+	atores[1].rotation.y = Mapa.rumo(atores[1].position, alvo_luz)
+	sala.repor(e, partida.saida_livre())
+	som.parar_efeitos()
+	som.gramofone(e.eco > 0)
+	for i in 2:
+		var ator = atores[i]
+		ator.relaxar()
+		if i == 1:
+			ator.cabeca.y = vigiar()
+		ator.posar(tempo, passo[i], 0.0)
+	_direcionar(alvo_luz)
+	_selecionar("")
+
+
+func _tabuleiro() -> void:
+	_camera(OLHO, ALVO, 20.0)
+	pontos.clear()
+	for k in partida.mapa.locais:
+		pontos[k] = camera.unproject_position(partida.mapa.posicoes[k] + Vector3.UP * 0.05)
+
+
+func _camera(onde: Vector3, para: Vector3, lente: float) -> void:
+	camera.position = onde
+	camera.look_at(para)
+	camera.fov = lente
+
+
+func vigiar() -> float:
+	var e := partida.estado
+	return -0.258 if e.turno == 0 and e.policial == "P" else 0.0
+
+
+func alvo_da_lanterna(e: Dictionary = partida.estado) -> Vector3:
+	var cobertos := partida.feixe(e)
+	if e.eco > 0:
+		var origem: Vector3 = partida.mapa.posicoes[e.policial]
+		var fonte := sala.ala.vitrola.boca
+		fonte.y = 0.0
+		return origem.move_toward(fonte, 1.266)
+	if e.alerta:
+		return atores[0].position + Vector3.UP * 0.42
+	if e.policial == "P" and cobertos == ["R"]:
+		return partida.mapa.posicoes.R + Vector3(0.0, 0.0, -0.583)
+	return partida.mapa.posicoes[cobertos.back()] if not cobertos.is_empty() else partida.mapa.posicoes["E"]
+
+
+func _cinema() -> void:
+	if tempo_modo >= (Direcao.DURACAO if abertura else Direcao.VISITA):
+		_jogar()
+	elif abertura:
+		direcao.rodar(tempo_modo)
+	else:
+		direcao.visitar(tempo_modo)
+
+
+func _jogar() -> void:
+	_modo("jogo")
+	_restaurar()
+
+
+func _selecionar(k: String) -> void:
+	if foco == k:
+		return
+	foco = k
+	if k != "":
+		som.efeito("foco")
+
+
+func _andar(destino: String) -> void:
+	if acao != null or destino not in opcoes or modo != "jogo":
+		return
+	var antes := partida.estado
+	var depois := partida.mover(destino)
+	acao = AnimacaoTurno.new(self, antes, depois)
+	ultimo_turno = acao
+	som.efeito("duto" if acao.usa_duto else "clique")
+	aviso = 0.0
+	_selecionar("")
+
+
+func _concluir_turno():
+	var turno := acao
+	var e := partida.estado
+	if sala.ala and sala.ala.vitrola:
+		sala.ala.vitrola.compasso(e.eco)
+		som.gramofone(e.eco > 0 and e.fim.is_empty())
+	acao = null
+	opcoes = partida.destinos()
+	if turno.rebobinando:
+		sala.repor(e, partida.saida_livre())
+		for ator in atores:
+			ator.relaxar()
+		alvo_luz = alvo_da_lanterna()
+		_observar(0.0)
+		_destacar("")
+		return
+	_registrar()
+	if e.fim != "":
+		_modo(e.fim)
+	elif e.abrindo != "":
+		_recado("Vieira está abrindo a porta.", 2.85)
+	elif turno.coleta:
+		_recado("Broche em mãos.", 2.2)
+	elif not turno.antes.alerta and e.alerta:
+		_recado("Vieira viu você.", 2.7)
+	if not teclado and modo == "jogo":
+		_passar(posicao_mouse)
+
+
+func _recado(texto: String, segundos: float) -> void:
+	mensagem = texto
+	aviso = segundos
+
+
+func _voltar() -> void:
+	if desfecho.em_cena() or (acao != null and acao.rebobinando):
+		return
+	var depois := partida.estado
+	var saida_aberta := partida.saida_livre()
+	if not partida.desfazer():
+		_recado("Você ainda está na entrada.", 1.25)
+		return
+	_registrar()
+	if desfecho.ativo or ultimo_turno == null:
+		_restaurar()
+		_modo("jogo")
+	if ultimo_turno == null:
+		ultimo_turno = AnimacaoTurno.new(self, partida.estado, depois)
+		ultimo_turno.tempo = ultimo_turno.duracao
+	acao = ultimo_turno
+	ultimo_turno = null
+	aviso = 0.0
+	brilho = 0.0
+	hud.limpar()
+	_selecionar("")
+	som.parar_efeitos()
+	som.musica("alerta" if partida.estado.alerta else "ronda", nivel)
+	som.efeito("desfazer")
+	acao.rebobinar(saida_aberta)
+	_direcionar(alvo_luz)
+
+
+func _agir(k: String) -> void:
+	if modo == "menu" and k.begins_with("ronda"):
+		var escolha := int(k.trim_prefix("ronda"))
+		if not memoria.liberada(escolha):
+			som.efeito("cadeado")
+			return
+		nivel = escolha
+		som.efeito("clique")
+		return
+	if modo == "jogo" and k in opcoes:
+		_andar(k)
+		return
+	match k:
+		"som":
+			mudo = not mudo
+			som.silenciar(mudo)
+			_guardar()
+		"tela":
+			var cheia := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+			DisplayServer.window_set_mode(
+				DisplayServer.WINDOW_MODE_WINDOWED if cheia else DisplayServer.WINDOW_MODE_FULLSCREEN
+			)
+		"sair":
+			_encerrar()
+		"voltar":
+			_voltar()
+		"esquerda", "direita":
+			if memoria.liberadas == 1:
+				return
+			var indice := Mapa.ORDEM.find(nivel)
+			nivel = Mapa.ORDEM[posmod(indice + (1 if k == "direita" else -1), memoria.liberadas)]
+		"pular":
+			if desfecho.ativo:
+				desfecho.pular()
+			else:
+				_jogar()
+		"comecar", "proxima", "repetir":
+			var destino := Mapa.seguinte(nivel) if k == "proxima" else nivel
+			if not memoria.liberada(destino):
+				return
+			nivel = destino
+			_iniciar(k != "repetir")
+			_registrar()
+			_modo("jogo" if k == "repetir" or partida.estado.turno > 0 else "filme")
+		"retomar":
+			_modo("jogo")
+		"menu":
+			if modo == "fuga":
+				nivel = memoria.ultima
+			if modo not in ["regras", "creditos"]:
+				_iniciar()
+			_modo("menu")
+		"pausa", "ajuda", "ajuda_pausa", "regras", "creditos":
+			_modo(k)
+		"grafo":
+			_modo("grafos")
+		"esperar":
+			_andar(partida.estado.ladra)
+		_:
+			return
+	if k not in ["esperar", "voltar", "sair"]:
+		som.efeito("clique")
+
+
+func _opcao(p: Vector2) -> String:
+	if modo == "ajuda_pausa":
+		return "pausa"
+	if modo == "grafos" or modo == "ajuda":
+		return "retomar"
+	if modo in ["regras", "creditos"]:
+		return "menu"
+	for k in hud.areas:
+		if hud.areas[k].has_point(p):
+			return k
+	if modo == "jogo" and acao == null:
+		for k in opcoes:
+			if k == partida.estado.ladra:
+				continue
+			var a: Vector2 = pontos[k]
+			if (
+				p.distance_to(a) < (73.0 if k in partida.mapa.notas or k in partida.mapa.flores else 56.0)
+				or (k == "V" and Rect2(742, 106, 116, 197).has_point(p))
+				or (k == "S" and Rect2(1439, 274, 136, 238).has_point(p))
+			):
+				return k
+	return ""
+
+
+func _destacar(opcao: String) -> void:
+	if opcao.is_empty() != sobre.is_empty():
+		Input.set_default_cursor_shape(Input.CURSOR_ARROW if opcao.is_empty() else Input.CURSOR_POINTING_HAND)
+	sobre = opcao
+
+
+func _passar(p: Vector2) -> void:
+	posicao_mouse = p
+	_destacar(_opcao(p))
+	if modo == "jogo" and acao == null:
+		_selecionar(sobre if sobre in opcoes else (str(partida.estado.ladra) if sobre == "esperar" else ""))
+
+
+func _direcao(dir: Vector2) -> void:
+	var melhor := 0.0
+	var alvo := ""
+	for k in opcoes:
+		if k == partida.estado.ladra:
+			continue
+		var v: Vector2 = pontos[k] - pontos[partida.estado.ladra]
+		var peso := dir.dot(v.normalized())
+		if peso > melhor:
+			melhor = peso
+			alvo = k
+	if alvo != "":
+		_selecionar(alvo)
+
+
+func _input(ev: InputEvent) -> void:
+	if ev is InputEventMouseMotion:
+		teclado = false
+		_passar(ev.position)
+		return
+	if ev is InputEventMouseButton and ev.pressed:
+		if ev.button_index == MOUSE_BUTTON_LEFT:
+			_passar(ev.position)
+			_agir(sobre)
+		elif ev.button_index == MOUSE_BUTTON_RIGHT and modo in ["jogo", "captura"]:
+			_voltar()
+		return
+	if ev is InputEventKey and ev.pressed and not ev.echo:
+		_tecla(ev.keycode)
+
+
+func _tecla(k: Key) -> void:
+	teclado = true
+	_destacar("")
+	if k == KEY_F11:
+		_agir("tela")
+		return
+	if k == KEY_M:
+		_agir("som")
+		return
+	var ok := k in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]
+	if desfecho.em_cena():
+		if ok or k == KEY_ESCAPE:
+			_agir("pular")
+			return
+		if modo == "captura":
+			return
+	match modo:
+		"filme":
+			if ok or k == KEY_ESCAPE:
+				_agir("pular")
+		"menu":
+			if ok:
+				_agir("comecar")
+			elif k == KEY_LEFT or k == KEY_RIGHT:
+				_agir("esquerda" if k == KEY_LEFT else "direita")
+			elif k == KEY_F1:
+				_agir("regras")
+			elif k == KEY_C:
+				_agir("creditos")
+		"creditos":
+			if ok or k in [KEY_ESCAPE, KEY_C]:
+				_agir("menu")
+		"ajuda_pausa":
+			if ok or k in [KEY_ESCAPE, KEY_F1]:
+				_agir("pausa")
+		"grafos", "ajuda", "regras":
+			if ok or k in [KEY_ESCAPE, KEY_G, KEY_F1]:
+				_agir("menu" if modo == "regras" else "retomar")
+		"pausa":
+			if k == KEY_F1:
+				_agir("ajuda_pausa")
+			elif k in [KEY_ESCAPE, KEY_P] or ok:
+				_agir("retomar")
+			elif k == KEY_R:
+				_agir("repetir")
+		"captura", "fuga":
+			if k == KEY_ESCAPE:
+				_agir("menu")
+			elif k == KEY_R:
+				_agir("repetir")
+			elif modo == "captura" and (ok or k == KEY_Z):
+				_voltar()
+			elif modo == "fuga" and ok:
+				_agir("proxima" if Mapa.seguinte(nivel) >= 0 else "menu")
+		"jogo":
+			_tecla_de_jogo(k)
+
+
+func _tecla_de_jogo(k: Key) -> void:
+	if k in [KEY_ESCAPE, KEY_P]:
+		_agir("pausa")
+		return
+	if k in [KEY_Z, KEY_BACKSPACE]:
+		_voltar()
+		return
+	if acao != null:
+		return
+	match k:
+		KEY_TAB:
+			_selecionar(opcoes[(opcoes.find(foco) + 1) % opcoes.size()])
+		KEY_LEFT, KEY_A:
+			_direcao(Vector2.LEFT)
+		KEY_RIGHT, KEY_D:
+			_direcao(Vector2.RIGHT)
+		KEY_UP, KEY_W:
+			_direcao(Vector2.UP)
+		KEY_DOWN, KEY_S:
+			_direcao(Vector2.DOWN)
+		KEY_E, KEY_SPACE:
+			_agir("esperar")
+		KEY_ENTER, KEY_KP_ENTER:
+			_andar(foco)
+		KEY_F1, KEY_QUESTION, KEY_SLASH:
+			_agir("ajuda")
+		KEY_G:
+			_agir("grafo")
+		KEY_R:
+			_agir("repetir")
+		_:
+			if k >= KEY_1 and k <= KEY_6 and k - KEY_1 < opcoes.size() - 1:
+				_andar(opcoes[k - KEY_1])
+
+
+func _lanterna() -> void:
+	add_child(lanterna)
+	lanterna.position = Vector3.UP
+	lanterna.light_color = Color("ffc370")
+	lanterna.spot_range = 10.0
+	lanterna.spot_angle = 11.0
+	lanterna.light_energy = 4.2
+	lanterna.spot_angle_attenuation = 0.7
+	lanterna.shadow_enabled = true
+	lanterna.shadow_bias = 0.14
+	recorte.mesh = feixe
+	add_child(recorte)
+	recorte.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://materiais/feixe.gdshader")
+	recorte.material_override = material
+	halo = Forma.halo(self, Vector3.UP, Vector2(0.49, 0.49), Color(1.0, 0.69, 0.24, 0.97), 2.9)
+
+
+func _direcionar(centro: Vector3) -> void:
+	if not lanterna.visible:
+		return
+	var rig = atores[1]
+	var peso := maxf(direcao.facho, smoothstep(23.52, 25.76, tempo_modo - Direcao.PROLOGO)) if abertura else 1.0
+	rig.mirar(centro, peso)
+	lanterna.global_transform = rig.lente.global_transform
+	var origem := lanterna.global_position
+	var alcance := maxf(0.18, centro.distance_to(origem))
+	centro = origem - lanterna.global_basis.z * alcance
+	if direcao.tela.visible:
+		direcao.lente.set_shader_parameter("potencia", direcao.facho)
+		direcao.lente.set_shader_parameter("lanterna", origem)
+		direcao.lente.set_shader_parameter("destino", centro)
+	halo.position = origem
+	lanterna.spot_range = alcance + 1.52
+	if not recorte.visible:
+		return
+	var raio := centro - origem
+	var largura := raio.normalized().cross(Vector3.UP).normalized() * minf(1.11, raio.length() * 0.184)
+	feixe.clear_surfaces()
+	feixe.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for extremidade in [-1.0, 1.0]:
+		var v: float = (extremidade + 1.0) / 2.0
+		feixe.surface_set_uv(Vector2(0, v))
+		feixe.surface_add_vertex(origem + Vector3.UP * extremidade * 0.03)
+		feixe.surface_set_uv(Vector2(1, v))
+		feixe.surface_add_vertex(centro + largura * extremidade)
+	feixe.surface_end()
+
+
+func _acabamento() -> void:
+	var camada := CanvasLayer.new()
+	add_child(camada)
+	camada.add_child(papel)
+	papel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	papel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	acabamento.shader = preload("res://materiais/papel.gdshader")
+	papel.material = acabamento
+
+
+func _observar(delta: float) -> void:
+	for i in 2:
+		var ator = atores[i]
+		var virar := 0.0
+		if i == 0 and foco != "" and foco != partida.estado.ladra and partida.mapa.posicoes.has(foco):
+			var angulo := Trajeto.girar(ator.rotation.y, Mapa.rumo(ator.position, partida.mapa.posicoes[foco]))
+			virar = 0.669 * tanh(1.054 * angulo)
+		if i == 1:
+			virar = vigiar() + 0.135 * sin(tempo * 1.43)
+		ator.observar(virar, delta)
+		ator.tensao = lerpf(ator.tensao, 0.6 if partida.estado.alerta else 0.0, delta * 5.0)
+		ator.posar(tempo, passo[i], 0.0)
+
+
+func _process(dt: float) -> void:
+	tempo_modo += dt
+	if modo in ["filme", "jogo", "captura", "fuga"]:
+		var delta := minf(0.0667, dt)
+		var voltando := acao != null and acao.rebobinando
+		var anterior := acao.tempo if voltando else 0.0
+		if not voltando:
+			tempo += delta
+		aviso = maxf(0.0, aviso - delta)
+		brilho = maxf(0.0, brilho - delta * 1.54)
+		if modo == "filme":
+			_cinema()
+		if modo == "jogo" and acao != null:
+			var terminou := acao.avancar(delta)
+			if voltando:
+				var recuo := anterior - acao.tempo
+				tempo -= recuo
+				delta = recuo
+				acabamento.set_shader_parameter("rebobinar", sin(PI * acao.retorno) if not terminou else 0.0)
+			if terminou:
+				_concluir_turno()
+		elif desfecho.ativo:
+			desfecho.rodar(tempo_modo)
+		elif not abertura:
+			_observar(delta)
+		var abre: bool = partida.estado.abrindo != ""
+		if acao != null:
+			abre = abre or acao.usa_porta
+		sala.atualizar(tempo, delta, abre, voltando)
+		_direcionar(alvo_luz)
+	if modo != "grafos":
+		hud.queue_redraw()
