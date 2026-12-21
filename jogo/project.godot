@@ -6,7 +6,7 @@ run/main_scene="res://palco.tscn"
 config/features=PackedStringArray("4.5", "GL Compatibility")
 boot_splash/bg_color=Color(0.011,0.048,0.058,1)
 boot_splash/show_image=false
-config/icon="res://arte/lua.svg"
+config/icon="res://arte/icone.png"
 
 [display]
 window/size/viewport_width=1600

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://buqjqc3c87jfd"
-path="res://.godot/imported/lua.svg-46beb89786c4d8698b988794f7b3944d.ctex"
+uid="uid://ltsudmdc66wg"
+path="res://.godot/imported/icone.png-5db378214d45501d9645e34a781b901a.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://arte/lua.svg"
-dest_files=["res://.godot/imported/lua.svg-46beb89786c4d8698b988794f7b3944d.ctex"]
+source_file="res://arte/icone.png"
+dest_files=["res://.godot/imported/icone.png-5db378214d45501d9645e34a781b901a.ctex"]
 
 [params]
 
@@ -38,6 +38,3 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=1
-svg/scale=1.0
-editor/scale_with_editor_scale=false
-editor/convert_colors_with_editor_theme=false
