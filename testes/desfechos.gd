@@ -1,0 +1,276 @@
+extends "apoio/cena.gd"
+
+const CAPTURAS := {
+	"Lanterna": [0, "DF"],
+	"Porta em abertura": [0, "BVR"],
+	"Travessia da porta": [0, "BVV"],
+	"Saída do duto": [0, "BVBDB"],
+	"Casa ocupada": [1, "DF"],
+	"Espera": [1, "DD"],
+	"Perseguição": [1, "DBE"],
+	"Vitrine": [1, "BVQ"]
+}
+
+var cam: Transform3D
+var vista: Transform3D
+var projecao: Dictionary
+
+
+func andar(k: String):
+	verificar(k in jogo.opcoes, "Jogada disponível " + k)
+	jogo._andar(k)
+	for i in 190:
+		if jogo.acao == null:
+			return
+		if jogo.acao.captura_direta:
+			verificar(jogo.acao.duracao == jogo.acao.duracao_ladra, "Sem tempo morto na captura")
+		jogo._process(0.05)
+		if jogo.modo == "jogo":
+			var p = jogo.atores[1]
+			verificar(
+				p.lente.global_transform.is_equal_approx(jogo.lanterna.global_transform), "Emissor fixo no bocal"
+			)
+			var luz: Vector3 = p.global_basis.inverse() * (-jogo.lanterna.global_basis.z)
+			var angulo := absf(atan2(luz.x, -luz.z))
+			verificar(angulo < 0.78, "Lanterna acompanha a curva")
+			if jogo.acao != null and jogo.acao.tempo < jogo.acao.inicio_inspetora and not jogo.acao.captura_direta:
+				verificar(absf(angle_difference(jogo.acao.angulos[1], p.rotation.y)) < 0.0001, "Aguarda a ladra")
+	verificar(false, "Animação terminou em " + k)
+
+
+func novo(nivel: int, rota: String) -> Dictionary:
+	jogo.nivel = nivel
+	jogo._agir("repetir")
+	var anterior: Dictionary
+	for k in rota:
+		anterior = jogo.partida.estado
+		andar(k)
+	verificar(jogo.desfecho.ativo and jogo.desfecho.em_cena(), "Desfecho ativo")
+	verificar(jogo.partida.estado.fim == jogo.modo and jogo.opcoes.is_empty(), "Resultado imutável")
+	return anterior
+
+
+func avancar(t: float):
+	jogo.tempo_modo = t - 0.0001
+	jogo._process(0.0001)
+	verificar(jogo.camera.position.is_finite(), "Câmera em posição finita")
+	verificar(jogo.direcao.tela.visible, "Ótica na tomada")
+	for a in jogo.atores:
+		for punho in a._punhos:
+			verificar(punho.global_transform.is_finite(), "Pulso")
+		for pe in a._pes:
+			verificar(pe.global_transform.is_finite(), "Tornozelo")
+
+
+func restaurado():
+	for i in 40:
+		if jogo.acao == null:
+			break
+		jogo._process(1.0 / 30.0)
+	verificar(jogo.acao == null, "Retorno ao tabuleiro concluído")
+	verificar(
+		not jogo.desfecho.ativo and not jogo.desfecho.vao.visible and jogo.sala.parede_saida.visible, "Vestíbulo"
+	)
+	verificar(jogo.direcao.terraco.global_transform.is_equal_approx(vista), "Posição original do terraço")
+	verificar(
+		jogo.camera.global_transform.is_equal_approx(cam) and is_equal_approx(jogo.camera.fov, 20.0),
+		"Câmera do tabuleiro"
+	)
+	verificar(
+		not jogo.direcao.tela.visible and not jogo.direcao.terraco.visible and not jogo.direcao.poeira.visible,
+		"Ótica desligada"
+	)
+	verificar(
+		jogo.recorte.visible and jogo.lanterna.visible and jogo.halo.visible and jogo.direcao.facho == 0.0,
+		"Lanterna restaurada"
+	)
+	verificar(
+		(
+			not jogo.atores[0].joia.visible
+			and jogo.atores[0].ereta == 0.0
+			and jogo.atores[0].mostrar == 0.0
+			and jogo.atores[0].render_se == 0.0
+		),
+		"Ladra restaurada"
+	)
+	verificar(jogo.atores[1].patrulha == 0.0 and jogo.atores[1].paralisar == 0.0, "Inspetora restaurada")
+	verificar(
+		(
+			jogo.atores[0].position == jogo.partida.mapa.posicoes[jogo.partida.estado.ladra]
+			and jogo.atores[1].position == jogo.partida.mapa.posicoes[jogo.partida.estado.policial]
+		),
+		"Posição das personagens"
+	)
+	for k in projecao:
+		verificar(jogo.pontos[k].distance_to(projecao[k]) < 0.01, "Posição da casa " + k)
+	verificar(jogo.sala.vitrine.joia.visible != jogo.partida.estado.broche, "Broche restaurado")
+	verificar(jogo.modo == "menu" or jogo.opcoes == jogo.partida.destinos(), "Ações disponíveis")
+
+
+func testar() -> void:
+	jogo.memoria.liberadas = jogo.Mapa.ORDEM.size()
+	cam = jogo.camera.global_transform
+	vista = jogo.direcao.terraco.global_transform
+	projecao = jogo.pontos.duplicate()
+	await fugas()
+	await abordagens()
+	atalhos()
+	epilogo()
+
+
+func epilogo() -> void:
+	novo(jogo.Mapa.ECLIPSE, ROTAS[jogo.Mapa.ECLIPSE])
+	var cena = jogo.direcao
+	var fim = jogo.desfecho
+	verificar(fim.epilogo and jogo.som.FX.epilogo.get_length() >= fim.duracao, "Música até o amanhecer")
+	avancar(4.12)
+	verificar(cena.terraco.visible and jogo.atores[0].visible, "Duarte no terraço")
+	for tempo in [6.15, 9.85, 10.2, 13.96]:
+		avancar(tempo)
+		verificar(cena.exposicao.visible and not cena.terraco.visible, "Revelação da autoria")
+		verificar(not jogo.atores[0].visible and not jogo.sala.visible, "Vitrine sem a sala do jogo")
+	verificar(cena.reflexo > 0.7, "Brilho na joia de Helena")
+	jogo.tempo_modo = 16.0
+	jogo._process(0.01)
+	verificar(cena.baia.visible and not cena.exposicao.visible and not cena.tela.visible, "Baía ao amanhecer")
+	tecla(KEY_SPACE)
+	verificar(not fim.em_cena() and cena.baia.visible, "Resultado sobre a baía")
+	tecla(KEY_ENTER)
+	verificar(jogo.modo == "menu" and not cena.baia.visible, "Encerramento da campanha")
+	novo(jogo.Mapa.ECLIPSE, ROTAS[jogo.Mapa.ECLIPSE])
+	tecla(KEY_SPACE)
+	verificar(not fim.em_cena() and not jogo.atores[0].visible, "Pular direto da porta para o resultado")
+	tecla(KEY_R)
+	verificar(jogo.modo == "jogo" and jogo.atores[0].visible and not cena.baia.visible, "Recomeçar Eclipse")
+
+
+func fugas() -> void:
+	for nivel in 3:
+		novo(nivel, ROTAS[nivel])
+		var estado: Dictionary = jogo.partida.estado.duplicate()
+		verificar(
+			jogo.modo == "fuga" and jogo.som.FX.vitoria.get_length() >= jogo.desfecho.duracao, "Música da fuga"
+		)
+		var antes_z := 2.0
+		for s in [0.016, 0.17, 0.26, 0.36, 0.51, 0.785]:
+			avancar(s)
+			verificar(jogo.desfecho.vao.visible, "Porta com passagem")
+			var z: float = jogo.desfecho.porta.to_local(jogo.atores[0].position).z
+			verificar(z < antes_z, "Cruzou a porta sem parar")
+			antes_z = z
+			if s > 0.51:
+				verificar(z < 0.0, "Saiu do museu")
+			verificar(jogo.sala.visible and jogo.atores[0].visible, "Fuga pela galeria")
+		if nivel == 0:
+			tecla(KEY_R)
+			restaurado()
+			novo(0, "BVQPS")
+			avancar(0.41)
+			await process_frame
+			await process_frame
+			verificar(jogo.hud.areas.has("pular"), "Controle para pular")
+			clique(Vector2(1456, 51))
+			verificar(not jogo.desfecho.em_cena(), "Pular com o mouse")
+		elif nivel == 1:
+			for s in [1.59, 2.12, 3.38, 4.74, 5.28, 5.91]:
+				avancar(s)
+				verificar(
+					jogo.direcao.terraco.visible and not jogo.sala.visible and not jogo.lanterna.visible,
+					"Terraço no corte"
+				)
+			tecla(KEY_ESCAPE)
+		else:
+			for frame in 426:
+				jogo._process(1.0 / 60.0)
+				verificar(jogo.partida.estado == estado, "Sem turno extra")
+		verificar(jogo.modo == "fuga" and not jogo.desfecho.em_cena(), "Fuga terminada")
+		verificar(
+			(
+				jogo.atores[0].joia.is_visible_in_tree()
+				and jogo.atores[0].mostrar > 0.99
+				and jogo.atores[0].ereta > 0.99
+			),
+			"Broche erguido"
+		)
+		verificar(
+			jogo.atores[0].mao().distance_to(jogo.atores[0].joia.to_global(jogo.atores[0].joia.borda)) < 0.001,
+			"Broche nos dedos"
+		)
+		verificar(jogo.partida.estado == estado, "Fuga preservada")
+		tecla(KEY_ENTER)
+		if nivel != jogo.Mapa.VIGILIA:
+			var proxima = jogo.Mapa.TROCA if nivel == jogo.Mapa.PRIMEIRA else jogo.Mapa.JARDIM
+			verificar(jogo.modo == "filme" and jogo.nivel == proxima, "Entrada na próxima ronda")
+			tecla(KEY_ESCAPE)
+		verificar(jogo.modo == ("menu" if nivel == 2 else "jogo"), "Avanço após vitória")
+		restaurado()
+
+
+func abordagens() -> void:
+	for tipo in CAPTURAS:
+		var caso: Array = CAPTURAS[tipo]
+		var anterior := novo(caso[0], caso[1])
+		verificar(jogo.modo == "captura", "Captura por " + tipo)
+		verificar(jogo.partida.estado.turno == caso[1].length(), "Turno da captura em " + tipo)
+		var trilha: AudioStreamOggVorbis = jogo.som.CAPTURA
+		verificar(
+			trilha.loop and trilha.loop_offset > 0.0 and trilha.loop_offset < trilha.get_length(),
+			"Loop após a captura"
+		)
+		for s in [0.001, 0.16, 0.63, 1.44, 1.706, 1.96, 2.67, 2.84, 3.41, 4.41, 5.25, 5.76, 9.3]:
+			avancar(s)
+			verificar(
+				jogo.atores[0].ereta > 0.99 and jogo.atores[0]._rosto.global_position.y > 1.464,
+				"Ladra em pé durante a abordagem"
+			)
+			verificar(
+				jogo.atores[1].lente.global_transform.is_equal_approx(jogo.lanterna.global_transform),
+				"Luz da mão na abordagem"
+			)
+			if s == 1.44:
+				verificar(jogo.atores[1].paralisar > 0.98 and jogo.atores[1].patrulha > 0.98, "Voz de prisão")
+			if s == 1.706:
+				var centro: Vector2 = jogo.camera.unproject_position(jogo.lanterna.global_position)
+				verificar(
+					jogo.direcao.reflexo > 0.5 and jogo.direcao.posicao_facho.distance_to(centro) < 1.0,
+					"Reflexo na abordagem"
+				)
+			if s > 3.12:
+				verificar(jogo.atores[1].patrulha < 0.1, "Luz baixa com a rendição")
+				verificar(jogo.atores[0].render_se > 0.99, "Rendição")
+				for punho in jogo.atores[0]._punhos:
+					var p: Vector2 = jogo.camera.unproject_position(punho.global_position)
+					verificar(Rect2(365, 120, 1185, 669).has_point(p), "Duas mãos em quadro")
+		verificar(not jogo.desfecho.em_cena() and jogo.modo == "captura", "Captura terminada")
+		tecla(KEY_ENTER)
+		verificar(jogo.partida.estado == anterior, "Voltar uma jogada")
+		restaurado()
+		await process_frame
+
+
+func atalhos() -> void:
+	for t in [0.055, 0.82, 2.12, 3.12, 4.61]:
+		novo(1, "BVQ")
+		avancar(t)
+		if t < 4.0:
+			tecla(KEY_Z)
+			tecla(KEY_R)
+			clique(Vector2.ZERO, MOUSE_BUTTON_RIGHT)
+			verificar(jogo.desfecho.em_cena() and jogo.modo == "captura", "Apenas pular interrompe a cena")
+			tecla(KEY_SPACE)
+			verificar(
+				jogo.modo == "captura" and not jogo.desfecho.em_cena() and jogo.atores[0].render_se > 0.98,
+				"Pular captura"
+			)
+			tecla(KEY_Z)
+		else:
+			clique(Vector2(444, 412), MOUSE_BUTTON_RIGHT)
+		verificar(jogo.acao != null and jogo.acao.rebobinando, "Rebobinar a captura a partir do resultado")
+		restaurado()
+		verificar(jogo.modo == "jogo" and jogo.partida.estado.ladra == "V", "Voltar ao tabuleiro")
+	novo(1, "BVQ")
+	avancar(2.17)
+	tecla(KEY_ESCAPE)
+	tecla(KEY_R)
+	restaurado()
+	verificar(jogo.partida.estado.turno == 0, "Reiniciar depois de pular a captura")
