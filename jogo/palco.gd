@@ -32,6 +32,8 @@ var halo: MeshInstance3D
 var modo := "menu"
 var tempo := 0.0
 var tempo_modo := 0.0
+var _sem_foco := false
+var _inatividade := 0.0
 var progresso_pular := 0.0
 var corte_pular := 0.0
 var _comando_pular := 0
@@ -98,6 +100,7 @@ func _ready() -> void:
 	hud.jogo = self
 	tela.add_child(hud)
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	get_viewport().size_changed.connect(hud.queue_redraw)
 	tela.add_child(grafos)
 	grafos.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	grafos.hide()
@@ -134,7 +137,11 @@ func _notification(evento: int) -> void:
 	if evento == NOTIFICATION_WM_CLOSE_REQUEST:
 		_encerrar()
 	elif evento == NOTIFICATION_WM_WINDOW_FOCUS_OUT or evento == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_sem_foco = true
 		_comando_pular = 0
+	elif evento == NOTIFICATION_WM_WINDOW_FOCUS_IN or evento == NOTIFICATION_APPLICATION_FOCUS_IN:
+		_sem_foco = false
+		_inatividade = 0.0
 	elif evento == NOTIFICATION_WM_MOUSE_EXIT and _comando_pular == MOUSE_BUTTON_LEFT:
 		_comando_pular = 0
 
@@ -168,12 +175,15 @@ func _modo(novo: String) -> void:
 	progresso_pular = 0.0
 	corte_pular = 0.0
 	modo = novo
+	_inatividade = 0.0
+	OS.low_processor_usage_mode = modo in ["pausa", "ajuda", "ajuda_pausa", "grafos"]
 	tempo_modo = 0.7 if volta_a_capa else 0.0
 	proximo = ""
 	_selecionar("")
 	_destacar("")
 	teclado = false
 	hud.limpar()
+	hud.queue_redraw()
 	grafos.visible = modo == "grafos"
 	var cena_3d := modo not in ["menu", "regras", "creditos", "grafos"]
 	get_viewport().disable_3d = not cena_3d
@@ -440,12 +450,14 @@ func _agir(k: String) -> void:
 		"som":
 			mudo = not mudo
 			som.silenciar(mudo)
+			hud.queue_redraw()
 			_guardar()
 		"tela":
 			var cheia := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 			DisplayServer.window_set_mode(
 				DisplayServer.WINDOW_MODE_WINDOWED if cheia else DisplayServer.WINDOW_MODE_FULLSCREEN
 			)
+			hud.queue_redraw()
 		"sair":
 			_encerrar()
 		"voltar":
@@ -513,9 +525,12 @@ func _opcao(p: Vector2) -> String:
 
 
 func _destacar(opcao: String) -> void:
+	if opcao == sobre:
+		return
 	if opcao.is_empty() != sobre.is_empty():
 		Input.set_default_cursor_shape(Input.CURSOR_ARROW if opcao.is_empty() else Input.CURSOR_POINTING_HAND)
 	sobre = opcao
+	hud.queue_redraw()
 
 
 func _passar(p: Vector2) -> void:
@@ -573,6 +588,8 @@ func _atualizar_pulo(delta: float) -> void:
 
 
 func _input(ev: InputEvent) -> void:
+	if ev is InputEventMouse or ev is InputEventKey:
+		_inatividade = 0.0
 	if ev is InputEventMouseMotion:
 		teclado = false
 		_passar(ev.position)
@@ -798,7 +815,22 @@ func _observar(delta: float) -> void:
 		ator.posar(tempo, passo[i], 0.0)
 
 
+func _ajustar_fps(dt: float) -> void:
+	var animando := modo == "filme" or acao != null or desfecho.em_cena()
+	_inatividade = 0.0 if animando else _inatividade + dt
+	var limite := 60
+	if _sem_foco:
+		limite = 30 if animando and not OS.low_processor_usage_mode else 15
+	elif OS.low_processor_usage_mode or (_inatividade >= 2.0 and aviso <= 0.0):
+		limite = 30
+	if Engine.max_fps != limite:
+		Engine.max_fps = limite
+
+
 func _process(dt: float) -> void:
+	_ajustar_fps(dt)
+	if OS.low_processor_usage_mode:
+		return
 	tempo_modo += dt
 	corte_pular = move_toward(corte_pular, 0.0, dt * 5.0)
 	if modo in ["filme", "jogo", "captura", "fuga"]:
@@ -834,5 +866,4 @@ func _process(dt: float) -> void:
 			_cinema()
 		_direcionar(alvo_luz)
 		_projetar()
-	if modo != "grafos":
-		hud.queue_redraw()
+	hud.queue_redraw()
