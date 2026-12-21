@@ -15,7 +15,7 @@ São sete fases em cinco salas e um desafio extra. Cada vitória libera a fase s
 
 ## Demonstração
 
-https://github.com/user-attachments/assets/efec3e78-fd29-42c6-9f5a-606fc134a640
+https://github.com/user-attachments/assets/35e75f67-6cbf-4b3c-a16d-eb9a68afbda3
 
 ## Como executar
 
@@ -43,11 +43,12 @@ O progresso é salvo no computador. Selecione a fase e use **Continuar** para re
 ## Grafos
 
 O jogo foi desenvolvido para a disciplina de **Estrutura de Dados II**.
-Cada [sala](jogo/logica/mapa.gd) tem um grafo para cada personagem. Na Galeria da Lua,
+Cada [sala](jogo/logica/mapa.gd) tem um grafo para cada personagem. Nas duas primeiras fases,
 só Duarte atravessa o duto e só Vieira tem a chave da passagem de serviço.
 
 - **Busca em largura (BFS)** conta o menor número de passos de Duarte até a vitrine ou a saída.
-- **Dijkstra** calcula a rota de menor custo para Vieira. A porta central leva dois turnos para ser atravessada.
+- **Dijkstra** calcula o caminho mais rápido até o alvo de Vieira. Ela pode seguir um som,
+  investigar a última posição conhecida de Duarte ou interceptar a fuga. Abrir e atravessar a porta custa dois turnos.
 
 Pressione `G` para comparar as rotas do turno atual. A [implementação dos algoritmos](jogo/logica/caminhos.gd)
 usa uma fila na BFS e um heap mínimo em Dijkstra.
