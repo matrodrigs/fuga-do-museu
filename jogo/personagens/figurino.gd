@@ -17,6 +17,10 @@ var rosto := ShaderMaterial.new()
 var farda: bool
 var bolsa: Skeleton3D
 var coluna: Node3D
+var cabelo: MeshInstance3D
+var chapeu: MeshInstance3D
+var inercia := Vector3.ZERO
+var instante := -INF
 
 
 func _init(policial: bool, material: ShaderMaterial):
@@ -41,9 +45,27 @@ func vestir(pai: Node3D, chave: StringName) -> MeshInstance3D:
 
 func cabeca(no: Node3D):
 	vestir(no, &"Rosto")
-	vestir(no, &"Cabelo")
-	vestir(no, &"Chapeu")
+	cabelo = vestir(no, &"Cabelo")
+	chapeu = vestir(no, &"Chapeu")
 	vestir(no, &"Orelhas")
+
+
+func acompanhar(t: float, impulso: float, giro: float, ritmo: float) -> void:
+	var dt := absf(t - instante)
+	instante = t
+	var gesto := Vector3(impulso, clampf(giro, -1.0, 1.0), ritmo)
+	inercia = gesto if dt > 0.25 else inercia.lerp(gesto, 1.0 - exp(-dt * 11.0))
+	tecido.set_shader_parameter("inercia", inercia)
+	var freio := inercia.z - ritmo
+	var oscilacao := Vector3(0.038 * freio, -0.031 * inercia.y, 0.027 * inercia.x)
+	var apoio := Vector3(0.0, 0.196, 0.0)
+	cabelo.rotation = oscilacao
+	cabelo.position = apoio - cabelo.basis * apoio
+	chapeu.rotation = oscilacao * (0.23 if farda else 0.45)
+	chapeu.position = apoio - chapeu.basis * apoio
+	if bolsa:
+		var balanco := Vector3(0.10 * freio, -0.046 * inercia.y, -0.092 * inercia.x)
+		bolsa.basis = SUPORTE.basis * Basis.from_euler(balanco)
 
 
 func tronco(busto: Node3D):

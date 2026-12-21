@@ -67,18 +67,7 @@ func montar(palco) -> void:
 	_atelie()
 	_placa()
 	_particulas()
-	_preparar_planos()
 	desativar()
-
-
-func _preparar_planos() -> void:
-	if DisplayServer.get_name() == "headless":
-		return
-	for t in [0.2, 4.0, 8.5, 11.5, 15.5, 21.3, 27.94]:
-		anterior = t
-		rodar(t + PROLOGO)
-		jogo.camera.force_update_transform()
-		RenderingServer.force_draw(false, 0.0)
 
 
 func _peca(pai: Node3D, v: Vector3, dim: Vector3, mat: Material) -> MeshInstance3D:
@@ -272,7 +261,7 @@ func _lupa() -> void:
 		corpo.fio(ouro, [p + Vector3.UP * 0.109, p + Vector3.UP * 0.135], 0.002, 5)
 	corpo.costurar(lupa, lembranca.metal)
 	var vidro := Forma.material("233141", 0.23, 0.14, 0.21)
-	Forma.esfera(lupa, Vector3.UP * 0.147, 0.064, vidro).scale.y = 0.311
+	Forma.esfera(lupa, Vector3.UP * 0.147, 0.064, vidro).scale.y *= 0.311
 	var marca := _letreiro(lupa, "10×", Vector3(-0.01, 0.057, 0.092), 0.019, Color("e4ac63"), FONTE)
 	marca.rotation = Vector3(-0.334, -0.108, 0.0)
 	marca.alpha_cut = Label3D.ALPHA_CUT_DISCARD
@@ -486,24 +475,71 @@ func brilhar(no: Node3D, intensidade: float, local := Vector3.ZERO) -> void:
 	reflexo = intensidade
 
 
+func _preludio(t: float) -> void:
+	var ala = jogo.sala.ala
+	match jogo.nivel:
+		Mapa.TROCA:
+			for i in 3:
+				_sinal(t, 0.44 + i, "relogio", -2.3 * i)
+		Mapa.JARDIM:
+			ala.portoes.apresentar(t)
+			_sinal(t, 0.186, "giro", -4.0)
+			_sinal(t, 0.729, "trava", -1.0)
+		Mapa.ECOS, Mapa.CONTRATEMPO:
+			ala.vitrola.apresentar(t)
+			_sinal(t, 0.459, "agulha", -4.3)
+	if ala and ala.ponte:
+		var engatar := 2.512
+		ala.ponte.girar(3, t - engatar)
+		_sinal(t, engatar - ala.ponte.PREPARO, "trava")
+		_sinal(t, engatar, "giro", -1.2)
+	var inspetora: Personagem = jogo.atores[1]
+	var ladra: Personagem = jogo.atores[0]
+	if jogo.nivel in [Mapa.VIGILIA, Mapa.ECLIPSE]:
+		var vigilia: bool = jogo.nivel == Mapa.VIGILIA
+		var erguer := smoothstep(0.28, 1.06, t) * (1.0 - smoothstep(1.68, 2.74, t))
+		var olhar := smoothstep(0.09, 0.69, t) * (1.0 - smoothstep(1.37, 2.18, t))
+		var centro := inspetora.position
+		var feixe: Vector3 = jogo.alvo_da_lanterna() - centro
+		var rumo := -0.562 if vigilia else 0.478
+		jogo.alvo_luz = centro + feixe.rotated(Vector3.UP, rumo * erguer)
+		jogo.alvo_luz.y += (0.55 if vigilia else 0.469) * erguer
+		inspetora.patrulha = 0.94 * erguer
+		inspetora.cabeca = Vector3(-0.057, -0.467 if vigilia else 0.321, -0.039) * olhar
+		inspetora.olhar = Vector2(0.66 if vigilia else -0.56, -0.12) * olhar
+		inspetora.torso.y = (-0.228 if vigilia else 0.135) * erguer
+		inspetora.suspeita = 0.72 * olhar
+		inspetora.piscar = 1.0 - smoothstep(0.014, 0.094, absf(t - 1.343))
+		_sinal(t, 0.366, "tecido", -1.6)
+	ladra.cabeca.y = -0.25 * sin(PI * smoothstep(2.23, 3.86, t))
+	inspetora.posar(jogo.tempo, jogo.passo[1], 0.0)
+	ladra.posar(jogo.tempo, jogo.passo[0], 0.0)
+	anterior = t
+
+
 func visitar(t: float) -> void:
-	var u := smoothstep(0.646, VISITA, t)
+	_preludio(t)
+	var u := smoothstep(0.769, VISITA - 0.08, t)
 	var pan := _mov(t, 0.0, 2.81)
 	var cam: Vector3
 	var foco: Vector3
+	var lente_inicial := 34.0
 	match jogo.nivel:
 		Mapa.TROCA:
 			cam = Vector3(1.218 - 0.246 * pan, 2.321 + 0.45 * pan, 3.518 + 0.312 * pan)
 			foco = Vector3(2.54 + 0.327 * pan, 1.382, 0.34)
+			lente_inicial = 30.0
 		Mapa.VIGILIA:
-			cam = Vector3(-2.461 + 0.856 * pan, 2.046, 0.372 - 0.693 * pan)
-			foco = Vector3(-0.105, 1.177, 2.473)
+			cam = Vector3(1.22 + 0.563 * pan, 1.32 + 0.084 * pan, 5.28 - 0.301 * pan)
+			foco = Vector3(0.417 - 0.064 * pan, 1.435, 2.60)
+			lente_inicial = 27.4
 		Mapa.JARDIM:
-			cam = Vector3(-4.642 + 1.56 * pan, 1.772 + 0.117 * pan, 2.718)
-			foco = Vector3(-1.831, 0.952, -2.351)
+			cam = Vector3(-5.245 + 1.83 * pan, 1.59 + 0.32 * pan, 2.372)
+			foco = Vector3(-2.836 + 0.836 * pan, 0.571 + 0.45 * pan, -2.422)
 		Mapa.ECOS:
-			cam = Vector3(-3.467 - 1.267 * pan, 2.043 - 0.173 * pan, 1.511)
-			foco = Vector3(-5.243, 1.319, -3.772)
+			cam = Vector3(-3.983 - 0.776 * pan, 1.846 + 0.492 * pan, 0.91)
+			foco = Vector3(-5.773 + 0.489 * pan, 1.374, -3.561)
+			lente_inicial = 34.6
 		Mapa.ASTROS:
 			cam = Vector3(-4.893 + 1.637 * pan, 2.037 + 0.542 * pan, 0.658)
 			foco = Vector3(-1.324, 1.269, -3.543)
@@ -511,15 +547,18 @@ func visitar(t: float) -> void:
 			cam = Vector3(-3.821 - 1.617 * pan, 2.612, 1.664)
 			foco = Vector3(-5.24, 1.323, -3.258)
 		Mapa.ECLIPSE:
-			cam = Vector3(4.571 - 1.18 * pan, 1.42 + 0.076 * pan, 1.15)
-			foco = Vector3(4.197, 1.337, -3.441)
+			cam = Vector3(4.777 - 1.51 * pan, 1.247 + 0.18 * pan, 0.887)
+			foco = Vector3(4.118, 1.286, -3.096)
 	var inicio := cam - foco
 	var fim: Vector3 = jogo.OLHO - jogo.ALVO
 	var eixo := inicio.normalized().slerp(fim.normalized(), u)
 	var distancia := inicio.length() * pow(fim.length() / inicio.length(), u)
 	var alvo: Vector3 = foco.lerp(jogo.ALVO, u)
-	var peso := 1.0 - smoothstep(0.34, 0.97, u)
-	_tomada(alvo + eixo * distancia, alvo, 35.0 - 15.0 * u, foco, 1.648, peso, 0.26, 1.017)
+	var peso := 1.0 - smoothstep(0.33, 0.87, u)
+	var nitidez: Vector3 = foco.lerp(jogo.ALVO, smoothstep(0.18, 0.63, u))
+	poeira.position = foco + Vector3(0.093 * t, 0.18 + 0.071 * t, 0.327)
+	poeira.visible = peso > 0.047
+	_tomada(alvo + eixo * distancia, alvo, lerpf(lente_inicial, 20.0, u), nitidez, 1.65, peso, 0.26, 1.017)
 
 
 func rodar(tempo: float) -> void:

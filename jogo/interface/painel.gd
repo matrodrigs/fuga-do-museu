@@ -271,7 +271,7 @@ func _intro():
 			var titulo: String = (
 				ronda.nome if jogo.nivel in [Mapa.TROCA, Mapa.VIGILIA, Mapa.ECLIPSE] else ronda.sala
 			)
-			_maiusculas(titulo.to_upper(), 800, 852, 23, Color(PALHA, a), 7.0, true)
+			_maiusculas(titulo.to_upper(), 800, 852, 25, Color(PALHA, a), 7.0, true)
 			_pular(s)
 		return
 	s -= jogo.Direcao.PROLOGO
@@ -329,11 +329,16 @@ func _trilho(de: String, ate: String) -> PackedVector2Array:
 			controle_topo = topo + Vector2(2, 107)
 			inicio = 0.071
 		"DB":
-			controle_base = base + Vector2(112, -81)
+			controle_base = base + Vector2(72 if jogo.nivel == Mapa.VIGILIA else 112, -81)
 			controle_topo = topo + Vector2(4, 95)
 			inicio = 0.059
 			segmentos = 44
-		"RV", "FR", "PQ" when Mapa.na_galeria(jogo.nivel):
+		"DA" when jogo.nivel == Mapa.VIGILIA:
+			controle_base = base + Vector2(127, -20)
+			controle_topo = topo + Vector2(-9, 93)
+			inicio = 0.058
+			fim = 0.805
+		"RV", "FR", "PQ" when jogo.nivel in [Mapa.PRIMEIRA, Mapa.TROCA]:
 			var desvio := -92.0 if trecho in ["RV", "FR"] else 127.0
 			controle_base = base + Vector2(desvio, -26)
 			controle_topo = topo + Vector2(desvio, 20)
@@ -392,7 +397,7 @@ func _caminhos(e: Dictionary, em_movimento: String) -> void:
 		var de: String = trecho[1] if inverter else trecho[0]
 		var ate: String = trecho[0] if inverter else trecho[1]
 		_caminho(de, ate, tinta, esp, duto)
-		if duto and disponivel:
+		if duto and disponivel and jogo.nivel != Mapa.VIGILIA:
 			_texto("DUTO", 500, 496, 16, MENTA, true, false, true)
 
 
@@ -409,13 +414,16 @@ func _nome_destino(destino: String, ponto: Vector2, cor: Color) -> void:
 
 
 func _marcas(e: Dictionary) -> void:
-	var livre: bool = jogo.acao == null
+	var livre: bool = jogo.pode_escolher()
 	var opcoes: Array = jogo.opcoes if livre else []
 	var feixe: Array = [] if e.alerta else jogo.partida.feixe(e)
 	var p: Dictionary = jogo.pontos
 	var foco: String = jogo.foco
 	var em_movimento := ""
-	if not livre:
+	var abrir := 1.0
+	if livre and jogo.acao:
+		abrir = smoothstep(0.0, 0.123, jogo.acao.tempo - jogo.acao.escolha_em)
+	elif not livre:
 		var antes: Dictionary = jogo.acao.antes
 		var depois: Dictionary = jogo.acao.depois
 		em_movimento = antes.ladra + antes.policial + depois.ladra + depois.policial
@@ -428,38 +436,41 @@ func _marcas(e: Dictionary) -> void:
 		var a: Vector2 = p[k]
 		var pode: bool = k in opcoes and k != e.ladra
 		var ativo: bool = foco == k
+		var escolhido: bool = k == jogo.proximo
 		var vigia: bool = k in feixe
 		var placa: bool = k in jogo.partida.mapa.notas or k in jogo.partida.mapa.flores
 		var saida: bool = k == "S" and jogo.sala.saida_aberta
 		var cor := PALHA if k == "V" and not e.broche else (MENTA if saida else Color("e5c78b"))
 		if placa and pode and not jogo.teclado and not vigia and k != e.policial:
-			var r := 65.0 + (a.y - 482) * 0.025 + 1.16 * sin(t * 3.15)
+			var r := 65.0 + (a.y - 482) * 0.025 + 1.16 * sin(t * 3.15) - 5.0 * (1.0 - abrir)
 			draw_set_transform(a, 0.0, Vector2(1.0, 0.735 + (a.y - 482) * 0.00043))
+			var arco_livre := 0.697 if escolhido else 0.192 + 0.124 * abrir
 			for i in 4:
 				var arco := PI * 0.5 * i
 				var centro := Vector2.from_angle(arco) * (5.2 if ativo else 0.0)
-				draw_arc(centro, r, arco - 0.316, arco + 0.316, 12, Color("03191aba"), 5.3, true)
-				draw_arc(centro, r, arco - 0.316, arco + 0.316, 12, MENTA, 2.76, true)
+				draw_arc(centro, r, arco - arco_livre, arco + arco_livre, 16, Color("03191aba"), 5.3, true)
+				draw_arc(centro, r, arco - arco_livre, arco + arco_livre, 16, MENTA, 2.76, true)
 			draw_set_transform(Vector2.ZERO)
 		elif pode:
 			var risco: bool = vigia or k == e.policial
 			cor = CORAL if risco else MENTA
-			var raio: float = 21.0 + (4.0 if ativo else 0.0) + 1.15 * sin(t * 3.35)
+			var tinta := PETROLEO if escolhido else cor
+			var raio: float = 16.0 + 5.0 * abrir + (4.0 if ativo else 0.0) + 1.15 * sin(t * 3.35)
 			_brilho(a, 71.0 if ativo else 47.0, Color(cor, 0.35))
 			_los(a, raio + 3, Color("03191aee"), true)
-			_los(a, raio, cor, false, 2.7)
+			_los(a, raio, cor, escolhido, 2.7)
 			if ativo:
 				_los(a, raio + 7, Color(cor, 0.87), false, 1.4)
 			if jogo.teclado:
-				_texto(str(opcoes.find(k) + 1), a.x, a.y + 7, 21, cor)
+				_texto(str(opcoes.find(k) + 1), a.x, a.y + 7, 21, tinta)
 			elif risco:
-				_texto("!", a.x, a.y + 7, 22, cor)
+				_texto("!", a.x, a.y + 7, 22, tinta)
 			else:
-				_estrela(a, 10.0 if ativo else 8.0, cor)
+				_estrela(a, 11.0 if ativo else 8.0, tinta)
 			if risco and jogo.teclado:
 				_texto("!", a.x - 34, a.y + 5, 25, CORAL, true, false, true)
 		elif livre and k == e.ladra:
-			draw_arc(a, 24, -0.03, PI + 0.03, 28, Color(MENTA, 0.88), 2.65, true)
+			draw_arc(a, 24, -PI if escolhido else -0.03, PI + 0.03, 40, Color(MENTA, 0.88), 2.65, true)
 			_estrela(a + Vector2(0, 26), 6, MENTA)
 		elif not (livre and k == e.policial) and (not placa or vigia):
 			_los(a, 7.8, Color("05171999"), true)
@@ -476,7 +487,6 @@ func _marcas(e: Dictionary) -> void:
 	if livre and e.abrindo != "":
 		var fim: Vector2 = p[e.abrindo]
 		draw_arc(fim, 35.0, 0.0, TAU, 48, PALHA, 2.0, true)
-		_texto("PORTA", 666, 395, 15, PALHA, true, false, true)
 
 
 func _acao(k: String, bot: String, txt: String, direita: float, habil: bool) -> float:
@@ -517,22 +527,26 @@ func _acao(k: String, bot: String, txt: String, direita: float, habil: bool) -> 
 
 
 func _turno(e: Dictionary) -> String:
-	if jogo.acao == null:
-		return "Esperar um turno" if jogo.foco == e.ladra else "Sua vez"
+	if jogo.pode_escolher():
+		return "Esperar um turno" if jogo.intencao == e.ladra else "Sua vez"
 	if jogo.acao.rebobinando:
 		return "Rebobinando"
-	if not jogo.acao.chegou:
-		return "Esperando a ronda…" if jogo.acao.espera else "Seu movimento"
-	if jogo.acao.girando:
-		return "Fim do turno"
-	var reacao := "Vez da inspetora"
-	if e.abrindo != "":
-		reacao = "Vieira abre a porta"
-	elif e.corte:
-		reacao = "Vieira corta caminho"
-	elif jogo.acao.nota or jogo.acao.antes.eco > 0:
-		reacao = "Vieira segue a música"
-	return reacao
+	return "Esperando a ronda" if jogo.acao.espera else "Em movimento"
+
+
+func _andamento(livre: bool) -> void:
+	var centro := Vector2(57, 854)
+	if livre:
+		_los(centro, 7.0, MENTA, false, 1.8)
+		return
+	_los(centro, 9.0, Color(MENTA, 0.24))
+	var curso: float = 4.0 * jogo.acao.tempo / jogo.acao.escolha_em
+	for i in 4:
+		if curso <= i:
+			break
+		var lado := Vector2.UP.rotated(i * PI / 2.0) * 9.0
+		var ponta := lado.lerp(lado.rotated(PI / 2.0), minf(1.0, curso - i))
+		draw_line(centro + lado, centro + ponta, MENTA, 2.0, true)
 
 
 func _objetivo(e: Dictionary) -> void:
@@ -566,6 +580,7 @@ func _comandos(e: Dictionary) -> void:
 	_los(Vector2(42, 809), 3.2, BRONZE, true)
 	_los(Vector2(1558, 809), 3.2, BRONZE, true)
 	var livre: bool = jogo.acao == null
+	var escolha: bool = jogo.pode_escolher()
 	var volta: bool = not livre and jogo.acao.rebobinando
 	if volta:
 		var u: float = jogo.acao.retorno
@@ -578,17 +593,15 @@ func _comandos(e: Dictionary) -> void:
 		draw_line(p, p + Vector2.from_angle(a) * 10, MENTA, 2.0, true)
 		draw_circle(p, 2.3, MENTA, true, -1.0, true)
 	else:
-		_los(Vector2(57, 854), 7, MENTA, false, 1.7)
-	_texto(_turno(e), 86, 861, 22, MENTA if volta else (MARFIM if livre else NEVOA), false)
+		_andamento(escolha)
+	_texto(_turno(e), 86, 861, 22, MENTA if volta else (MARFIM if escolha else NEVOA), false)
 	var direita := _acao("grafo", "G", "Grafos", 1510, livre)
 	direita = _acao("voltar", "Z", "Desfazer", direita, jogo.partida.estado.turno > 0 and not volta)
-	_acao("esperar", "E", "Esperar", direita, livre)
+	_acao("esperar", "E", "Esperar", direita, escolha)
 
 
 func _jogo() -> void:
-	var estado: Dictionary = jogo.partida.estado
-	if jogo.acao != null:
-		estado = jogo.acao.depois if jogo.acao.chegou else jogo.acao.antes
+	var estado: Dictionary = jogo.estado_visivel()
 	_poeira(false)
 	_marcas(estado)
 	if jogo.acao != null and jogo.acao.rebobinando:
@@ -824,7 +837,7 @@ func _manual():
 	_linha(287, 318, 1313, 318, Color(BRONZE, 0.68), 1.0)
 	_linha(844, 355, 844, 685, Color(BRONZE, 0.48), 1.0)
 	var regras := [
-		["Sua vez", "Clique em um destino para avançar.", "Em seguida, é a vez de Vieira.", MENTA],
+		["Sua vez", "Clique em um destino para avançar.", "Vieira reage a cada jogada.", MENTA],
 		[
 			"Ponto vigiado",
 			"A inspetora ocupa ou ilumina esse ponto.",

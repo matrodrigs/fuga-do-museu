@@ -13,13 +13,14 @@ const RETRATO := 3.556
 const ORLA := Vector3(-1.48, -0.009, -3.74)
 const CORTE := 0.716
 const RITMO := 1.11
-const PASSADA := 0.815
+const PASSADA := Personagem.Trajeto.PASSADA_FUGA
 const FREADA := 1.587
 const ULTIMO_PASSO := 2.114
 const CLOSE_BOLSA := 2.36
 const ASSENTAR := 2.394
 const VOLTAR := Vector3(-0.237, 0.0, -0.537)
 const RENDICAO := 2.71
+const ROSTO_NA_PORTA := Vector3(0.06, 0.165, 0.0)
 const TEMPO_EM_CORRIDA := (FREADA + ASSENTAR) * 0.5
 
 var jogo
@@ -127,6 +128,11 @@ func _fundo_da_galeria() -> void:
 		Forma.halo(coluna, Vector3(0.0, 0.081, 0.287), Vector2(0.9, 1.369), Color(1.0, 0.535, 0.164, 0.46))
 
 
+func rumo_da_porta() -> float:
+	var frente := caminho.sample_baked(0.068) - caminho.get_point_position(0)
+	return porta.rotation.y + atan2(-frente.x, -frente.z)
+
+
 func _passagem(aberta: bool) -> void:
 	if aberta == vao.visible:
 		return
@@ -145,6 +151,9 @@ func iniciar(vitoria: bool) -> void:
 	fase = jogo.passo[0]
 	direcao.anterior = -0.1
 	jogo.recorte.hide()
+	if not ganhou and jogo.partida.mapa.ponte:
+		var ponte = jogo.sala.ala.ponte
+		ponte.girar(3, 0.68 * ponte.TEMPO)
 	for a in jogo.atores:
 		a.relaxar()
 	rodar(0.0)
@@ -278,7 +287,7 @@ func _fuga(tempo: float, ladra: Personagem) -> void:
 		* dist
 	)
 	var corpo := caminho.sample_baked(avanco, true)
-	var frente := caminho.sample_baked(minf(dist, avanco + 0.051))
+	var frente := caminho.sample_baked(minf(dist, avanco + 0.068))
 	var tras := caminho.sample_baked(maxf(0.0, avanco - 0.041))
 	var tangente := tras.direction_to(frente)
 	var angulo := atan2(-tangente.x, -tangente.z)
@@ -318,11 +327,13 @@ func _fuga(tempo: float, ladra: Personagem) -> void:
 	ladra.fechar_mao = 0.41 * (1.0 - ver)
 	ladra.inclinacao = -0.094 * sin(giro * PI) + 0.144 * ladra.apoio
 	ladra.torso = Vector3(
-		-0.036 * freio - 0.048 * sin(giro * PI), 0.275 * sin(giro * PI), -0.025 * ver + 0.042 * freio
+		-0.036 * freio + 0.028 * (1.0 - smoothstep(0.0, 0.175, tempo)) - 0.048 * sin(giro * PI),
+		0.275 * sin(giro * PI),
+		-0.025 * ver + 0.042 * freio
 	)
-	ladra.cabeca = Vector3(
-		0.06 * freio - 0.287 * giro + 0.085 * ver + 0.375 * subir,
-		0.51 * sin(PI * giro) + 0.165 * freio - 0.31 * ladra.apoio - 0.718 * ver + 0.567 * subir,
+	ladra.cabeca = ROSTO_NA_PORTA * freio + Vector3(
+		-0.287 * giro + 0.085 * ver + 0.375 * subir,
+		0.51 * sin(PI * giro) - 0.31 * ladra.apoio - 0.718 * ver + 0.567 * subir,
 		0.092 * ver - 0.084 * subir
 	)
 	ladra.olhar = Vector2(0.39 * giro + 0.482 * ver - 0.66 * subir, -0.87 * giro - 0.066 * ver + 1.33 * subir)

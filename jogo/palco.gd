@@ -31,6 +31,7 @@ var halo: MeshInstance3D
 var modo := "menu"
 var tempo := 0.0
 var tempo_modo := 0.0
+var tempo_parado := 0.0
 var nivel := 0
 var mudo := false
 var alvo_luz := Vector3.ZERO
@@ -39,6 +40,7 @@ var acao: AnimacaoTurno
 var opcoes := []
 var pontos := {}
 var foco := ""
+var proximo := ""
 var sobre := ""
 var memoria := preload("res://logica/progresso.gd").new()
 var posicao_mouse := Vector2(-50, -50)
@@ -54,6 +56,9 @@ var saindo := false
 var abertura: bool:
 	get:
 		return modo == "filme" and nivel == Mapa.PRIMEIRA
+var intencao: String:
+	get:
+		return proximo if proximo != "" else foco
 
 
 func _ready() -> void:
@@ -70,12 +75,15 @@ func _ready() -> void:
 	for i in 2:
 		add_child(atores[i])
 		atores[i].montar(i == 1)
-		Forma.sombra(atores[i], Vector3(0, 0.012, 0), Vector2(0.99, 1.4), 0.77)
+	for grupo in [sala.vitrine, atores[0], atores[1]]:
+		for objeto in grupo.find_children("*", "GeometryInstance3D", true, false):
+			objeto.set_layer_mask_value(2, true)
 	_lanterna()
 	add_child(direcao)
 	direcao.montar(self)
 	desfecho.montar(self)
 	_acabamento()
+	_preparar_planos()
 	add_child(som)
 	som.silenciar(mudo)
 	var tela := CanvasLayer.new()
@@ -88,6 +96,30 @@ func _ready() -> void:
 	grafos.hide()
 	_iniciar()
 	_modo("menu")
+
+
+func _preparar_planos() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var visiveis := find_children("*", "VisualInstance3D", true, false)
+	for t in [0.2, 3.55, 8.5, 10.96, 15.5, 20.94, 27.94]:
+		direcao.anterior = t
+		direcao.rodar(t + Direcao.PROLOGO)
+		_renderizar_plano(visiveis)
+	direcao.desativar()
+	desfecho.iniciar(true)
+	for t in [0.0, 1.26]:
+		direcao.anterior = t
+		desfecho.rodar(t)
+		_renderizar_plano(visiveis)
+	desfecho.sair()
+
+
+func _renderizar_plano(visiveis: Array[Node]) -> void:
+	for objeto: VisualInstance3D in visiveis:
+		objeto.force_update_transform()
+	camera.force_update_transform()
+	RenderingServer.force_draw(false, 0.0)
 
 
 func _notification(evento: int) -> void:
@@ -122,6 +154,7 @@ func _modo(novo: String) -> void:
 	var volta_a_capa := novo == "menu" and modo in ["regras", "creditos"]
 	modo = novo
 	tempo_modo = 0.7 if volta_a_capa else 0.0
+	proximo = ""
 	_selecionar("")
 	_destacar("")
 	teclado = false
@@ -141,8 +174,7 @@ func _modo(novo: String) -> void:
 		"filme":
 			som.musica("intro" if abertura else "ronda", nivel)
 		"jogo":
-			var e := acao.antes if acao != null and not acao.chegou else partida.estado
-			som.musica("alerta" if e.alerta else "ronda", nivel)
+			som.acompanhar(estado_visivel(), nivel)
 		"pausa", "ajuda", "grafos":
 			som.musica("pausa")
 		"captura":
@@ -154,12 +186,20 @@ func _modo(novo: String) -> void:
 			som.efeito("epilogo" if desfecho.epilogo else "vitoria")
 
 
+func estado_visivel() -> Dictionary:
+	if acao != null:
+		return acao.depois if acao.chegou else acao.antes
+	return partida.estado
+
+
 func _iniciar(continuar := false) -> void:
 	ultimo_turno = null
 	partida.iniciar(nivel)
 	if continuar:
 		memoria.retomar(partida)
 	sala.preparar(partida.mapa)
+	for i in 2:
+		atores[i].reflexo.preparar(partida.mapa, i == 1)
 	passo = [PI, 0.0]
 	_restaurar()
 
@@ -170,6 +210,7 @@ func _restaurar() -> void:
 	_tabuleiro()
 	var e := partida.estado
 	acao = null
+	tempo_parado = 0.0
 	brilho = 0.0
 	aviso = 0.0
 	acabamento.set_shader_parameter("rebobinar", 0.0)
@@ -191,15 +232,24 @@ func _restaurar() -> void:
 	for i in 2:
 		var ator = atores[i]
 		ator.relaxar()
+		ator.ciclo.prontidao = float(e.alerta)
 		if i == 1:
 			ator.cabeca.y = vigiar()
 		ator.posar(tempo, passo[i], 0.0)
 	_direcionar(alvo_luz)
+	_projetar()
 	_selecionar("")
+
+
+func _projetar() -> void:
+	for ator in atores:
+		ator.reflexo.projetar(ator, camera)
 
 
 func _tabuleiro() -> void:
 	_camera(OLHO, ALVO, 20.0)
+	var painel := sala.galeria.PAINEL if sala.galeria.visible else Vector3.ZERO
+	recorte.material_override.set_shader_parameter("painel", painel)
 	pontos.clear()
 	for k in partida.mapa.locais:
 		pontos[k] = camera.unproject_position(partida.mapa.posicoes[k] + Vector3.UP * 0.05)
@@ -217,14 +267,23 @@ func vigiar() -> float:
 
 
 func alvo_da_lanterna(e: Dictionary = partida.estado) -> Vector3:
-	var cobertos := partida.feixe(e)
+	var posicoes := partida.mapa.posicoes
+	var origem: Vector3 = posicoes[e.policial]
+	if e.abrindo != "":
+		return posicoes[e.abrindo] + Vector3.UP * 0.83
 	if e.eco > 0:
-		var origem: Vector3 = partida.mapa.posicoes[e.policial]
 		var fonte := sala.ala.vitrola.boca
 		fonte.y = 0.0
 		return origem.move_toward(fonte, 1.266)
+	if e.pista != "":
+		if e.pista == e.policial:
+			return origem.move_toward(posicoes.B if e.policial == "E" else posicoes.E, 2.18)
+		return posicoes[e.pista]
+	if e.corte != "" and e.corte != e.policial:
+		return posicoes[e.corte]
 	if e.alerta:
-		return atores[0].position + Vector3.UP * 0.42
+		return posicoes[e.ladra] + Vector3.UP * 0.91
+	var cobertos := partida.feixe(e)
 	if e.policial == "P" and cobertos == ["R"]:
 		return partida.mapa.posicoes.R + Vector3(0.0, 0.0, -0.583)
 	return partida.mapa.posicoes[cobertos.back()] if not cobertos.is_empty() else partida.mapa.posicoes["E"]
@@ -252,14 +311,37 @@ func _selecionar(k: String) -> void:
 		som.efeito("foco")
 
 
+func pode_escolher() -> bool:
+	if modo != "jogo" or partida.estado.fim != "":
+		return false
+	return acao == null or (not acao.rebobinando and acao.tempo >= acao.escolha_em)
+
+
+func olhar_destino() -> float:
+	var ladra = atores[0]
+	var rumo := Mapa.rumo(ladra.position, partida.mapa.posicoes[intencao])
+	return 0.669 * tanh(1.054 * Trajeto.girar(ladra.rotation.y, rumo))
+
+
 func _andar(destino: String) -> void:
-	if acao != null or destino not in opcoes or modo != "jogo":
+	if not pode_escolher() or destino not in opcoes:
+		return
+	if acao != null:
+		if proximo != destino:
+			som.efeito("clique", -5.2)
+		proximo = destino
 		return
 	var antes := partida.estado
 	var depois := partida.mover(destino)
+	opcoes = partida.destinos()
 	acao = AnimacaoTurno.new(self, antes, depois)
+	tempo_parado = 0.0
 	ultimo_turno = acao
-	som.efeito("duto" if acao.usa_duto else "clique")
+	if acao.usa_duto:
+		som.efeito("duto", -3.0)
+	elif proximo == "":
+		som.efeito("clique", -5.2)
+	proximo = ""
 	aviso = 0.0
 	_selecionar("")
 
@@ -271,8 +353,8 @@ func _concluir_turno():
 		sala.ala.vitrola.compasso(e.eco)
 		som.gramofone(e.eco > 0 and e.fim.is_empty())
 	acao = null
-	opcoes = partida.destinos()
 	if turno.rebobinando:
+		opcoes = partida.destinos()
 		sala.repor(e, partida.saida_livre())
 		for ator in atores:
 			ator.relaxar()
@@ -280,11 +362,11 @@ func _concluir_turno():
 		_observar(0.0)
 		_destacar("")
 		return
-	_registrar()
+	if proximo != "":
+		_andar(proximo)
+		return
 	if e.fim != "":
 		_modo(e.fim)
-	elif e.abrindo != "":
-		_recado("Vieira está abrindo a porta.", 2.85)
 	elif turno.coleta:
 		_recado("Broche em mãos.", 2.2)
 	elif not turno.antes.alerta and e.alerta:
@@ -306,6 +388,7 @@ func _voltar() -> void:
 	if not partida.desfazer():
 		_recado("Você ainda está na entrada.", 1.25)
 		return
+	proximo = ""
 	_registrar()
 	if desfecho.ativo or ultimo_turno == null:
 		_restaurar()
@@ -320,9 +403,9 @@ func _voltar() -> void:
 	hud.limpar()
 	_selecionar("")
 	som.parar_efeitos()
-	som.musica("alerta" if partida.estado.alerta else "ronda", nivel)
-	som.efeito("desfazer")
 	acao.rebobinar(saida_aberta)
+	som.acompanhar(estado_visivel(), nivel)
+	som.efeito("desfazer")
 	_direcionar(alvo_luz)
 
 
@@ -400,7 +483,7 @@ func _opcao(p: Vector2) -> String:
 	for k in hud.areas:
 		if hud.areas[k].has_point(p):
 			return k
-	if modo == "jogo" and acao == null:
+	if pode_escolher():
 		for k in opcoes:
 			if k == partida.estado.ladra:
 				continue
@@ -423,7 +506,7 @@ func _destacar(opcao: String) -> void:
 func _passar(p: Vector2) -> void:
 	posicao_mouse = p
 	_destacar(_opcao(p))
-	if modo == "jogo" and acao == null:
+	if pode_escolher():
 		_selecionar(sobre if sobre in opcoes else (str(partida.estado.ladra) if sobre == "esperar" else ""))
 
 
@@ -523,7 +606,7 @@ func _tecla_de_jogo(k: Key) -> void:
 	if k in [KEY_Z, KEY_BACKSPACE]:
 		_voltar()
 		return
-	if acao != null:
+	if not pode_escolher() or (acao != null and k in [KEY_G, KEY_R, KEY_F1, KEY_QUESTION, KEY_SLASH]):
 		return
 	match k:
 		KEY_TAB:
@@ -566,6 +649,7 @@ func _lanterna() -> void:
 	recorte.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://materiais/feixe.gdshader")
+	material.set_shader_parameter("biombo", sala.galeria.biombo.global_transform.affine_inverse())
 	recorte.material_override = material
 	halo = Forma.halo(self, Vector3.UP, Vector2(0.49, 0.49), Color(1.0, 0.69, 0.24, 0.97), 2.9)
 
@@ -579,6 +663,14 @@ func _direcionar(centro: Vector3) -> void:
 	lanterna.global_transform = rig.lente.global_transform
 	var origem := lanterna.global_position
 	var alcance := maxf(0.18, centro.distance_to(origem))
+	var foco_luz := 0.0
+	if modo == "jogo" and acao:
+		var reagir := smoothstep(acao.inicio_inspetora - 0.12, acao.inicio_inspetora + 0.28, acao.tempo)
+		foco_luz = lerpf(_atencao(acao.antes), _atencao(acao.depois), reagir)
+	elif modo == "jogo":
+		foco_luz = _atencao(partida.estado)
+	lanterna.light_energy = 4.2 + foco_luz * 1.42
+	lanterna.spot_angle = 11.0 - foco_luz * (6.6 if foco_luz < 0.0 else 1.7)
 	centro = origem - lanterna.global_basis.z * alcance
 	if direcao.tela.visible:
 		direcao.lente.set_shader_parameter("potencia", direcao.facho)
@@ -588,8 +680,11 @@ func _direcionar(centro: Vector3) -> void:
 	lanterna.spot_range = alcance + 1.52
 	if not recorte.visible:
 		return
+	recorte.material_override.set_shader_parameter("foco", foco_luz)
+	recorte.material_override.set_shader_parameter("origem", origem)
 	var raio := centro - origem
-	var largura := raio.normalized().cross(Vector3.UP).normalized() * minf(1.11, raio.length() * 0.184)
+	var abertura := minf(1.11, alcance * tan(deg_to_rad(lanterna.spot_angle)))
+	var largura := raio.cross(Vector3.UP).normalized() * abertura
 	feixe.clear_surfaces()
 	feixe.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
 	for extremidade in [-1.0, 1.0]:
@@ -611,16 +706,40 @@ func _acabamento() -> void:
 	papel.material = acabamento
 
 
+func _atencao(e: Dictionary) -> float:
+	if e.pista != "" or e.eco > 0:
+		return -1.0
+	return float(e.alerta)
+
+
+func _varrer(t: float) -> float:
+	var u := fposmod(maxf(0.0, t), 3.81)
+	return smoothstep(0.0, 0.364, u) - 1.89 * smoothstep(0.758, 1.314, u) + 0.89 * smoothstep(2.233, 3.02, u)
+
+
 func _observar(delta: float) -> void:
+	tempo_parado += delta
+	var e := partida.estado
+	var procurar: bool = e.pista == e.policial
+	if procurar:
+		var centro: Vector3 = atores[1].position
+		var angulo := 0.459 * _varrer(tempo_parado - 0.157)
+		alvo_luz = centro + (alvo_da_lanterna() - centro).rotated(Vector3.UP, angulo)
+		atores[1].perder_pista(tempo_parado)
 	for i in 2:
 		var ator = atores[i]
 		var virar := 0.0
-		if i == 0 and foco != "" and foco != partida.estado.ladra and partida.mapa.posicoes.has(foco):
-			var angulo := Trajeto.girar(ator.rotation.y, Mapa.rumo(ator.position, partida.mapa.posicoes[foco]))
-			virar = 0.669 * tanh(1.054 * angulo)
-		if i == 1:
-			virar = vigiar() + 0.135 * sin(tempo * 1.43)
+		if i == 0 and foco != "" and foco != e.ladra:
+			virar = olhar_destino()
+		elif i == 0 and foco == "" and tempo_parado > 3.51:
+			var t := fposmod(tempo_parado - 3.51, 6.37 if e.alerta else 8.16)
+			var perfil := Trajeto.girar(ator.rotation.y, Mapa.rumo(ator.position, atores[1].position))
+			virar = clampf(perfil, -0.54, 0.54) * smoothstep(0.0, 0.25, t) * (1.0 - smoothstep(0.78, 1.2, t))
+		elif i == 1:
+			virar = 0.519 * _varrer(tempo_parado) if procurar else vigiar() + 0.135 * sin(tempo * 1.43)
+			ator.suspeita = lerpf(ator.suspeita, 0.59 if e.pista != "" or e.eco > 0 else 0.0, delta * 5.0)
 		ator.observar(virar, delta)
+		ator.ciclo.prontidao = float(partida.estado.alerta)
 		ator.tensao = lerpf(ator.tensao, 0.6 if partida.estado.alerta else 0.0, delta * 5.0)
 		ator.posar(tempo, passo[i], 0.0)
 
@@ -635,22 +754,28 @@ func _process(dt: float) -> void:
 			tempo += delta
 		aviso = maxf(0.0, aviso - delta)
 		brilho = maxf(0.0, brilho - delta * 1.54)
-		if modo == "filme":
-			_cinema()
 		if modo == "jogo" and acao != null:
+			var ja_liberado := pode_escolher()
 			var terminou := acao.avancar(delta)
 			if voltando:
 				var recuo := anterior - acao.tempo
 				tempo -= recuo
 				delta = recuo
 				acabamento.set_shader_parameter("rebobinar", sin(PI * acao.retorno) if not terminou else 0.0)
+			elif not ja_liberado and (terminou or pode_escolher()):
+				_registrar()
+				if not terminou and not teclado:
+					_passar(posicao_mouse)
 			if terminou:
 				_concluir_turno()
 		elif desfecho.ativo:
 			desfecho.rodar(tempo_modo)
-		elif not abertura:
+		elif modo == "jogo":
 			_observar(delta)
 		sala.atualizar(tempo, delta, voltando)
+		if modo == "filme":
+			_cinema()
 		_direcionar(alvo_luz)
+		_projetar()
 	if modo != "grafos":
 		hud.queue_redraw()

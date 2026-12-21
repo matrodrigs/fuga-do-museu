@@ -9,8 +9,10 @@ const Articulacao = preload("res://personagens/articulacao.gd")
 const Mao = preload("res://personagens/mao.gd")
 
 const MEIO_QUADRIL := 0.089
+const SALTO := Vector3(0, -0.09, Sapato.SALTO)
 
 var ciclo := Locomocao.new()
+var reflexo := preload("res://personagens/reflexo.gd").new()
 var figurino: Figurino
 var juntas: Array[Articulacao] = []
 var maos: Array[Mao] = []
@@ -18,6 +20,7 @@ var ereta := 0.0
 var surpresa := 0.0
 var abordagem := -1.0
 var apoio := 0.0
+var apoio_duto := 0.0
 var batente := Vector3.ZERO
 var paralisar := 0.0
 var ajuste_pulso := Vector3.ZERO
@@ -37,7 +40,7 @@ var levantar_luz := 0.0
 var passo_luz := 0.0
 var coleta := -1.0
 var encaixe := Vector3.ZERO
-var pivo := 0.0
+var borda := Vector3.ZERO
 var passada := 0.66
 var corrida := 0.0
 var inclinacao := 0.0
@@ -83,6 +86,7 @@ func _pivo(pai: Node3D, titulo: String, centro := Vector3.ZERO) -> Node3D:
 
 func montar(policial: bool) -> void:
 	_farda = policial
+	add_child(reflexo)
 	_material.shader = preload("res://materiais/guache.gdshader")
 	figurino = Figurino.new(policial, _material)
 	ciclo.vestir(figurino.modelo)
@@ -94,7 +98,7 @@ func montar(policial: bool) -> void:
 	figurino.tronco(_busto)
 	if policial:
 		_saia = _pivo(_cintura, "Sobretudo", Vector3(0, 0.124, 0))
-		figurino.vestir(_saia, &"Casaco")
+		figurino.vestir(_saia, &"Casaco").lod_bias = 3.1
 	else:
 		_lenco = _pivo(_busto, "Lenco", Vector3(0, 0.552, -0.018))
 		figurino.vestir(_lenco, &"Lenco")
@@ -110,6 +114,18 @@ func montar(policial: bool) -> void:
 	posar(0.0, 0.0, 0.0)
 
 
+func pontos_do_reflexo(pontos: PackedVector3Array) -> void:
+	for i in 2:
+		pontos[i] = _pes[i].to_global(SALTO)
+		pontos[i + 2] = _pes[i].to_global(Sapato.BASE)
+		pontos[i + 4] = _canelas[i].global_position
+		pontos[i + 6] = _punhos[i].global_position
+	pontos[8] = _cintura.global_position
+	pontos[9] = _rosto.global_position
+	pontos[10] = _rosto.to_global(Vector3(0, 0.13, -0.012))
+	pontos[11] = lente.global_position if lente else global_position
+
+
 func observar(direcao: float, dt: float, andando := false, movimento := 0.0) -> void:
 	var velocidade := 18.0 if andando else 12.04
 	var decaimento := exp(-velocidade * dt)
@@ -117,7 +133,7 @@ func observar(direcao: float, dt: float, andando := false, movimento := 0.0) -> 
 	var impulso := _giro_cervical + velocidade * distancia
 	cabeca.y = direcao + (distancia + impulso * dt) * decaimento
 	_giro_cervical = (_giro_cervical - velocidade * impulso * dt) * decaimento
-	var espiar := 0.0 if _farda or andando else cabeca.y
+	var espiar := 0.0 if andando else cabeca.y * (suspeita if _farda else 1.0)
 	_acompanhar = lerpf(_acompanhar, 0.451 * espiar, 1.0 - exp(-dt * (12.0 if andando else 8.3)))
 	cabeca.x = lerpf(cabeca.x, 0.032 * movimento - 0.062 * absf(espiar), 1.0 - decaimento)
 	cabeca.z = lerpf(cabeca.z, -0.48 * inclinacao - 0.044 * espiar, 1.0 - decaimento)
@@ -127,11 +143,19 @@ func observar(direcao: float, dt: float, andando := false, movimento := 0.0) -> 
 	olhar = olhar.lerp(olhos, 1.0 - exp(-dt * 31.0))
 
 
+func perder_pista(t: float) -> void:
+	var aperto := smoothstep(0.42, 0.776, t) * (1.0 - smoothstep(1.09, 1.756, t))
+	sorriso = -0.563 * aperto
+	fechar_mao = 0.879 * aperto
+
+
 func posar(tempo: float, fase: float, movimento: float, trajeto: Trajeto = null) -> void:
 	var m := clampf(movimento, 0.0, 1.0)
 	var t := tempo + (0.0 if _farda else 1.8)
 	var ar := sin(t * 2.5)
 	var arranque := trajeto.impulso if trajeto != null else 0.0
+	var carga := trajeto.carga if trajeto != null else Vector3.ZERO
+	var torcao := trajeto.torcao if trajeto != null else 0.0
 	ciclo.amostrar(t, fase, m, corrida, arranque)
 	var impulso := -ciclo.pose[0].x * 41.0 * m
 	var esticar := 0.0 if _farda else smoothstep(-0.146, 0.158, coleta) * (1.0 - smoothstep(0.244, 0.61, coleta))
@@ -140,15 +164,17 @@ func posar(tempo: float, fase: float, movimento: float, trajeto: Trajeto = null)
 	var curva := ciclo.pose[2].x + 0.313 * alto - 0.116 * esticar + gesto * 0.072
 	var virar := 0.066 * alto + 0.45 * esticar + _acompanhar
 	curva -= (0.151 if _farda else 0.128) * arranque
-	var giro := ciclo.pose[2].y + virar + 0.846 * inclinacao
-	var nivel := ciclo.pose[2].z
+	curva += 1.39 * carga.y
+	var giro := ciclo.pose[2].y + virar + torcao
+	var nivel := ciclo.pose[2].z - carga.x
 	var ombreira := ciclo.pose[1].z * (1.0 - alto)
-	var pelvis := ciclo.pose[1].y + 0.37 * virar * (1.0 - m) - 0.33 * inclinacao
+	var pelvis := ciclo.pose[1].y + 0.37 * virar * (1.0 - m) - 0.35 * torcao
 	_material.set_shader_parameter("instante", tempo)
-	_material.set_shader_parameter("corrida", m * (0.53 + 0.47 * corrida))
+	var ritmo := m * (0.53 + 0.47 * corrida)
+	figurino.acompanhar(tempo, impulso, 9.0 * inclinacao + 0.098 * _giro_cervical, ritmo)
+	_material.set_shader_parameter("corrida", ritmo)
 	if not _farda:
 		_material.set_shader_parameter("vento", vento)
-		_material.set_shader_parameter("inclinacao", inclinacao)
 		_material.set_shader_parameter("agachar", clampf(-1.42 * curva, 0.0, 1.0))
 	_material.set_shader_parameter("impulso", impulso)
 	var avanco := absf(_acompanhar)
@@ -158,6 +184,7 @@ func posar(tempo: float, fase: float, movimento: float, trajeto: Trajeto = null)
 		+ Vector3(-0.068 * _acompanhar, -0.026 * avanco, -0.046 * avanco)
 		+ Vector3(0, 0.051, -0.201) * esticar
 		+ Vector3(0.0, -0.048 * absf(arranque), -0.066 * arranque)
+		+ carga
 		+ quadril
 	)
 	_calca.rotation = Vector3(ciclo.pose[1].x + (curva - ciclo.pose[2].x) * 0.366, pelvis, ombreira)
@@ -211,7 +238,7 @@ func posar(tempo: float, fase: float, movimento: float, trajeto: Trajeto = null)
 
 
 func _apoiar_pes(trajeto: Trajeto, m: float, quadris: Vector3) -> void:
-	ciclo.pes(m if trajeto == null else 1.0, passada, ereta, _farda, pivo)
+	ciclo.pes(m if trajeto == null else 1.0, passada, ereta, _farda)
 	if trajeto != null:
 		trajeto.ajustar(ciclo)
 	ciclo.aplicar(_pes)
@@ -224,8 +251,11 @@ func _apoiar_pes(trajeto: Trajeto, m: float, quadris: Vector3) -> void:
 
 
 func _expressao(t: float, esticar: float, guardar: float) -> void:
-	var baixar := guardar * smoothstep(0.31, 0.621, coleta)
-	var horizonte := ciclo.pose[3] + Vector3(0.101 * esticar - 0.224 * baixar, -0.167 * baixar, inclinacao)
+	var baixar := guardar * smoothstep(0.301, 0.552, coleta)
+	var mirar := smoothstep(0.268, 0.437, coleta) * (1.0 - smoothstep(0.594, 0.715, coleta))
+	var horizonte := ciclo.pose[3] + Vector3(
+		-0.119 * esticar - 0.641 * baixar, -0.117 * esticar - 0.428 * baixar, inclinacao - 0.051 * baixar
+	)
 	var vista := Basis.from_euler(horizonte + cabeca + torso)
 	var local := _busto.basis.inverse() * vista
 	var tamanho := Vector3(0.807, 0.855, 0.845) if _farda else Vector3(0.824, 0.856, 0.848)
@@ -235,7 +265,7 @@ func _expressao(t: float, esticar: float, guardar: float) -> void:
 	var olho := fposmod(t + 0.48 * sin(0.8 * t), 4.17)
 	var cara := figurino.rosto
 	cara.set_shader_parameter("fechar", maxf(piscar, 1.0 - smoothstep(0.01, 0.091, absf(olho - 0.1))))
-	cara.set_shader_parameter("olhar", olhar + Vector2(0.285, -0.668) * baixar)
+	cara.set_shader_parameter("olhar", olhar + Vector2(0.32, -0.19) * esticar + Vector2(0.513, -0.96) * mirar)
 	cara.set_shader_parameter("suspeita", suspeita)
 	cara.set_shader_parameter("tensao", tensao)
 	cara.set_shader_parameter("canto", sorriso)
@@ -254,12 +284,16 @@ func _mover_braco(i: int, s: float, ar: float, m: float, curva: float) -> void:
 	if _farda and i == 0:
 		var eixo := (Basis.from_euler(ciclo.pose[2]) * Basis.from_euler(ombro)).y
 		var erguer := atan2(eixo.z, eixo.y)
-		levantar_luz = clampf(patrulha + m * lerpf(0.136, 0.482, corrida) * (1.0 - patrulha), 0.0, 1.0)
+		var pronta := maxf(patrulha, ciclo.prontidao * (0.67 - 0.25 * m))
+		levantar_luz = lerpf(pronta, 1.0, m * lerpf(0.136, 0.482, corrida))
 		passo_luz = 0.624 * (erguer - lerpf(0.108, lerpf(0.272, 0.748, corrida), m))
 		_empunhar(Vector3.ZERO, 0.0)
 		return
 	ombro.x += ciclo.pose[2].x - curva + s * _acompanhar * 0.139
-	if not _farda:
+	if _farda:
+		ombro.x -= 0.185 * fechar_mao
+		cotovelo.x += 0.474 * fechar_mao
+	else:
 		ombro.x += gesto * (0.37 if i == 1 else -0.21)
 		ombro.z -= 0.087 * _acompanhar
 		cotovelo.x += gesto * (-0.182 if i == 1 else 0.046)
@@ -284,8 +318,21 @@ func _mover_braco(i: int, s: float, ar: float, m: float, curva: float) -> void:
 
 
 func _gestos_da_ladra(i: int, s: float, m: float, ar: float) -> void:
+	if apoio_duto > 0.0:
+		var palma := Basis(Vector3.UP, -s * 0.858) * Basis(Vector3.RIGHT, -0.077)
+		palma *= Basis(Vector3.UP * s, Vector3.BACK, Vector3.RIGHT * s)
+		var recuo := smoothstep(1.292, 1.862, -position.y)
+		var soltar := smoothstep(-0.94, -0.685, position.y)
+		var altura := minf(1.69, 0.028 - position.y + 0.096 * recuo + 0.066 * soltar)
+		var ponto := Vector3((0.566 - 0.26 * recuo) * s, altura, -0.157)
+		var alvo := ponto - palma * maos[i].pontas[1]
+		_braco_em(i, alvo, Vector3(0.237 * s, 0.056, 0.83), palma.get_euler(), apoio_duto)
+		_alinhar_pulso(i, recuo * recuo, 0.823)
+		return
 	var descanso := ereta * (1.0 - m)
 	if i == 0:
+		if coleta > -0.192 and coleta < 0.544:
+			_apoiar_na_vitrine()
 		var cintura := _peso_na_cintura(i, m)
 		if cintura > 0.0:
 			var base := _cintura.transform * _busto.transform
@@ -346,14 +393,16 @@ func _mover_mao(i: int, s: float, tempo: float, m: float, ar: float, impulso: fl
 	)
 	_dedos(i, tempo, m, agarrar)
 	var soltar := maxf(render_se, paralisar)
-	var abrir := maxf(apoio if i == 0 else 0.0, soltar)
+	var abrir := maxf(maxf(apoio if i == 0 else 0.0, apoio_duto), soltar)
+	if i == 0 and coleta > -0.192 and coleta < 0.544:
+		abrir = maxf(abrir, _peso_na_borda())
 	var flexao := lerpf(acao, fechar_mao, absf(fechar_mao)) * (1.0 - 0.97 * abrir)
 	var afastamento := 0.263 + 0.651 * soltar + (0.091 - 0.178 * corrida) * m
 	maos[i].articular(flexao, agarrar, afastamento, ar * s * 0.46 + impulso, _peso_na_cintura(i, m))
 
 
 func _bolsa() -> Transform3D:
-	return _cintura.transform * _busto.transform * Figurino.SUPORTE
+	return _cintura.transform * _busto.transform * figurino.bolsa.transform
 
 
 func _na_bolsa(abertura := 1.0) -> Transform3D:
@@ -390,6 +439,20 @@ func _apresentar(peso: float, ar: float):
 	_alinhar_pulso(1, peso)
 
 
+func _peso_na_borda() -> float:
+	return smoothstep(-0.192, 0.035, coleta) * (1.0 - smoothstep(0.333, 0.544, coleta))
+
+
+func _apoiar_na_vitrine():
+	var palma := Basis(Vector3.UP, -0.154) * Basis(Vector3.RIGHT, -0.113)
+	palma *= Basis(Vector3.DOWN, Vector3.BACK, Vector3.LEFT)
+	var alvo := borda - palma * maos[0].pontas[1]
+	var recuar := 1.0 - smoothstep(-0.012, 0.091, coleta) + smoothstep(0.289, 0.393, coleta)
+	var elevar := 1.0 - smoothstep(0.022, 0.128, coleta) + smoothstep(0.282, 0.401, coleta)
+	alvo += Vector3(-0.026 * recuar, 0.008 + 0.057 * elevar, 0.184 * recuar)
+	_braco_em(0, alvo, Vector3(-0.628, -0.88, 0.257), palma.get_euler(), _peso_na_borda())
+
+
 func _recolher():
 	var rotacao := Broche.PULSO
 	var alvo := encaixe - Basis.from_euler(rotacao) * maos[1].pinca
@@ -406,7 +469,7 @@ func _recolher():
 		var guarda := destino * (joia.borda * Broche.ESCALA) - final * maos[1].pinca
 		var descer := smoothstep(0.477, 0.619, coleta)
 		guarda += _bolsa().basis * Vector3(0.0, 0.168, -0.036) * (1.0 - descer)
-		alvo = alvo.lerp(guarda, u) + Vector3(0.106, 0.022, -0.025) * sin(PI * u)
+		alvo = alvo.lerp(guarda, u) + Vector3(0.087, 0.082, -0.057) * sin(PI * u)
 		var cotovelo := _bolsa().basis * Vector3(0.976, 0.105, -0.21)
 		polo = polo.normalized().slerp(cotovelo.normalized(), smoothstep(0.269, 0.503, coleta))
 		var soltar := smoothstep(0.643, 0.783, coleta)
@@ -429,8 +492,9 @@ func _dedos(i: int, t: float, m: float, agarrar: float):
 	var dedos := maos[i]
 	if _farda and paralisar > 0.0:
 		dedos.interpretar(&"Halt", 5.0 + 55.0 * (abordagem - 0.516), 0.84 * smoothstep(0.0, 0.67, paralisar))
-	elif i == 0 and apoio > 0.0:
-		dedos.interpretar(&"Stretch", 27.0 + 42.0 * apoio, 0.78 * apoio)
+	elif apoio_duto > 0.0 or (i == 0 and apoio > 0.0):
+		var forca := maxf(apoio_duto, apoio)
+		dedos.interpretar(&"Stretch", 27.0 + 42.0 * forca, 0.78 * forca)
 	elif agarrar > 0.0:
 		var quadro := lerpf(39.0, 65.0, agarrar) if mostrar == 0.0 else 65.0 + 28.0 * mostrar
 		dedos.interpretar(&"Pinch", quadro, smoothstep(0.0, 0.642, agarrar))
@@ -454,7 +518,9 @@ func _afastar_mao(i: int, lado: float):
 	var ombro := _bracos[i]
 	var local := _busto.transform * ombro.transform * _cotovelos[i].transform * _punhos[i].transform
 	var ponta := local * Vector3(-0.061 * lado, -0.116, -0.011)
-	var alcance := 0.197 if not _farda else 0.235 + 0.043 * smoothstep(0.0, 0.204, -ponta.y)
+	var alcance := 0.218 if i == 1 else 0.197
+	if _farda:
+		alcance = 0.235 + 0.043 * smoothstep(0.0, 0.204, -ponta.y)
 	var peso := 1.0 - smoothstep(0.119, 0.377, absf(ponta.z))
 	if i == 0:
 		peso *= 1.0 - smoothstep(0.0, 0.41, apoio)
@@ -527,6 +593,8 @@ func mirar(centro: Vector3, peso: float):
 
 
 func relaxar():
+	ciclo.prontidao = 0.0
+	figurino.instante = -INF
 	_giro_cervical = 0.0
 	_acompanhar = 0.0
 	cabeca = Vector3.ZERO
@@ -550,13 +618,13 @@ func relaxar():
 	surpresa = 0.0
 	abordagem = -1.0
 	apoio = 0.0
+	apoio_duto = 0.0
 	mostrar = 0.0
 	render_se = 0.0
 	fechar_mao = 0.0
 	paralisar = 0.0
 	vento = 0.0
 	retirar = 0.0
-	pivo = 0.0
 	passada = 0.66
 	corrida = 0.0
 	if joia != null:

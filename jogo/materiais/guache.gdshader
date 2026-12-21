@@ -13,7 +13,7 @@ uniform vec3 tornozelo_e;
 uniform vec3 tornozelo_d;
 uniform float impulso;
 uniform float vento;
-uniform float inclinacao;
+uniform vec3 inercia;
 uniform float agachar;
 uniform mat4 giro_nuca;
 uniform mat4 cos_casaco;
@@ -32,13 +32,17 @@ float prega(vec3 p, vec3 joelho, vec3 tornozelo, float lado) {
 	vec3 quadril = vec3(sign(joelho.x) * 0.089, -0.124, 0.0);
 	float influencia = 0.17 + 0.81 * smoothstep(-0.19, 0.059, lado * (joelho.z - tornozelo.z));
 	vec3 centro = mix(mix(quadril, joelho, coxa), tornozelo, perna * influencia);
-	float lateral = 1.0 - smoothstep(0.043, 0.267, abs(centro.x - p.x));
-	float folga = mix(0.096, 0.091 + 0.017 * passo, coxa);
+	float lateral = 1.0 - smoothstep(0.059, 0.308, abs(centro.x - p.x));
+	float folga = mix(0.105, 0.112 + 0.033 * passo, coxa);
 	float excesso = lado * (p.z - centro.z) + folga;
 	return lateral * 0.5 * (excesso + sqrt(excesso * excesso + 0.0014));
 }
 
 float caimento(vec3 p, float lado) {
+	float molde = lado > 0.0 ? -0.101 + 0.082 * p.y : 0.101 - 0.228 * p.y;
+	molde += lado * 0.043 * smoothstep(0.096, 0.226, abs(p.x));
+	molde += inercia.z * 0.089 * smoothstep(0.129, 0.569, -p.y);
+	p.z = mix(p.z, molde, 0.566);
 	float a = prega(p, joelho_e, tornozelo_e, lado);
 	float b = prega(p, joelho_d, tornozelo_d, lado);
 	float v = max(0.0, 0.024 - abs(a - b));
@@ -55,7 +59,9 @@ vec3 fita(float u, float lado, float livre) {
 	y += 0.105 * sin(fase) + 0.038 * impulso * (1.0 - u) - 0.129 * lado * livre;
 	y += 0.031 * livre * sin(2.1 * fase + 1.22 * u);
 	float z = mix(0.673, 1.057, livre) + dobra + 0.23 * (1.0 - u) * queda;
-	float x = mix(0.097, 0.239, livre) * lado + 0.574 * queda + 0.447 * vento + inclinacao * 1.51;
+	float x = mix(0.097, 0.239, livre) * lado + 0.574 * queda + 0.447 * vento;
+	x -= u * (0.24 * inercia.y + 0.048 * inercia.x);
+	y += (inercia.z - corrida) * u * 0.42;
 	x += (0.108 + 0.02 * livre) * cos(fase * 0.79) - 0.023 * sin(1.55 * fase);
 	return vec3(0.011 + 0.014 * lado, 0.014, 0.083) + cauda * vec3(x, y, z);
 }
@@ -70,7 +76,8 @@ void vertex() {
 		NORMAL = normalize(mix(NORMAL, mat3(giro_nuca) * NORMAL, mistura));
 	} else if (s >= -1.0 && u > 0.0) {
 		u -= 0.01;
-		float livre = clamp(0.031 + 0.785 * corrida * corrida + 1.27 * vento + 0.33 * agachar, 0.0, 1.0);
+		float ritmo = mix(corrida, inercia.z, 0.73);
+		float livre = clamp(0.031 + 0.785 * ritmo * ritmo + 1.27 * vento + 0.33 * agachar, 0.0, 1.0);
 		vec3 centro = fita(u, s, livre);
 		vec3 rumo = normalize(fita(u + 0.012, s, livre) - fita(u - 0.012, s, livre));
 		float torcao = u * (0.241 * s + 0.512 * sin(instante * 3.48 - u * 4.31 + s));
@@ -88,8 +95,10 @@ void vertex() {
 		float lateral = smoothstep(0.074, 0.167, abs(VERTEX.x));
 		float coxa = smoothstep(0.017, 0.184, -VERTEX.y) * (1.0 - smoothstep(0.219, 0.402, -VERTEX.y));
 		float abertura = smoothstep(0.149, 0.36, -VERTEX.y) * (1.0 - smoothstep(0.47, 0.694, -VERTEX.y));
-		float espaco = abertura * smoothstep(0.06, 0.19, abs(mix(joelho_e.x, joelho_d.x, 0.5 * (s + 1.0))));
-		VERTEX.x += sign(VERTEX.x) * lateral * (0.018 * coxa + 0.044 * espaco);
+		float distancia = abs(mix(joelho_e.x, joelho_d.x, 0.5 * (s + 1.0)));
+		float espaco = abertura * smoothstep(0.06, 0.19, distancia);
+		float virada = smoothstep(0.157, 0.264, distancia) * smoothstep(0.256, 0.503, -VERTEX.y);
+		VERTEX.x += sign(VERTEX.x) * lateral * (0.018 * coxa + 0.059 * espaco + 0.091 * virada);
 		VERTEX.z -= 0.002 * frente * coxa;
 		float avanco = smoothstep(0.024, 0.344, max(-joelho_e.z, -joelho_d.z));
 		float lado = s;
@@ -97,15 +106,16 @@ void vertex() {
 		float arco = lado * abrir * smoothstep(-0.137, 0.152, -VERTEX.z);
 		VERTEX.xz = mat2(vec2(cos(arco), sin(arco)), vec2(-sin(arco), cos(arco))) * VERTEX.xz;
 		float costas = smoothstep(-0.181, 0.097, local.z);
-		float arrasto = (0.008 * peso + 0.195 * corrida) * peso * (0.371 + 0.629 * costas);
+		float arrasto = (0.008 * peso + 0.195 * inercia.z) * peso * (0.371 + 0.629 * costas);
 		VERTEX.yz = mat2(vec2(cos(arrasto), -sin(arrasto)), vec2(sin(arrasto), cos(arrasto))) * VERTEX.yz;
 		VERTEX.y += frente * ponta * avanco * (0.027 + 0.091 * corrida) + ponta * (0.008 + 0.012 * corrida) *
 		            sin(3.0 * instante + VERTEX.x * 14.0 + VERTEX.z * 12.0);
 		VERTEX.z -= frente * peso * (-0.006 + 0.009 * sin(instante * 3.1 + VERTEX.x * 8.0));
 		VERTEX.z += costas * (0.031 * corrida + 0.014 * cos(instante * 2.6)) * peso;
-		VERTEX.x += peso * (0.01 * sin(instante * 2.7 + VERTEX.z * 7.0) + 0.029 * impulso);
+		VERTEX.x += peso * (0.01 * sin(instante * 2.7 + VERTEX.z * 7.0) + 0.034 * inercia.x);
+		VERTEX.x -= costas * ponta * 0.076 * inercia.y;
 		float fora = local.z < 0.004 ? 1.0 : -1.0;
-		float painel = smoothstep(0.0, 0.093, abs(local.z - 0.004));
+		float painel = smoothstep(0.0, 0.074, abs(local.z - 0.004));
 		vec2 d = vec2(0.004, 0.0);
 		float dx = (caimento(VERTEX + d.xyy, fora) - caimento(VERTEX - d.xyy, fora)) * 125.0;
 		float dy = (caimento(VERTEX + d.yxy, fora) - caimento(VERTEX - d.yxy, fora)) * 125.0;

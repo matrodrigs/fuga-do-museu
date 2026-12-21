@@ -12,6 +12,8 @@ const AMOSTRAS := 96
 const CALCANHAR := 0.118
 
 var espera: PackedVector3Array
+var alerta: PackedVector3Array
+var prontidao := 0.0
 var andar: PackedVector3Array
 var corrida: PackedVector3Array
 var pose := PackedVector3Array()
@@ -29,6 +31,7 @@ var posicao: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 
 func vestir(modelo: Resource) -> void:
 	espera = modelo.get_meta(&"espera")
+	alerta = modelo.get_meta(&"alerta")
 	andar = modelo.get_meta(&"andar")
 	corrida = modelo.get_meta(&"correr")
 	pose.resize(CANAIS)
@@ -52,7 +55,10 @@ func amostrar(tempo: float, fase: float, m: float, pressa: float, impulso := 0.0
 			valor = valor.lerp(rapido, pressa)
 		if i < OMBRO or (i - OMBRO) % LADO < PE - OMBRO:
 			var peso_pose := m if i < 2 else (peito if i < OMBRO else braco)
-			valor = espera[c + i].lerp(espera[d + i], f).lerp(valor, peso_pose)
+			var repouso := espera[c + i].lerp(espera[d + i], f)
+			if prontidao > 0.0:
+				repouso = repouso.lerp(alerta[c + i].lerp(alerta[d + i], f), prontidao)
+			valor = repouso.lerp(valor, peso_pose)
 		pose[i] = valor
 
 
@@ -67,7 +73,7 @@ static func base_pe(i: int, farda: bool, ereta: float) -> Vector3:
 	return Vector3(s * (0.093 + 0.022 * ereta), 0, z)
 
 
-func pes(m: float, passo: float, ereta: float, farda: bool, pivo: float) -> void:
+func pes(m: float, passo: float, ereta: float, farda: bool) -> void:
 	for i in 2:
 		var k := PE + LADO * i
 		var s := -1.0 if i == 0 else 1.0
@@ -76,12 +82,33 @@ func pes(m: float, passo: float, ereta: float, farda: bool, pivo: float) -> void
 		var giro := pose[k + 1]
 		ponta[i] = lerpf(p, giro.x, m)
 		rumo[i] = lerpf(-s * 0.069, giro.y, m)
-		altura[i] = pose[k].y * m + 0.079 * maxf(0.0, pivo * s)
+		altura[i] = pose[k].y * m
 		marcas[i] = Vector3(pose[k].x, 0, pose[k].z * passo)
 		var delta := marcas[i]
 		delta += Basis(Vector3.UP, rumo[i]).z * rodar(ponta[i])
 		posicao[i] = base.lerp(delta, m)
-		posicao[i].z *= 1.0 - 0.643 * absf(pivo)
+
+
+func giro_no_lugar(angulo: float, t: float) -> int:
+	var longo := absf(angulo) > 1.46
+	var primeiro := 0 if longo or angulo > 0.0 else 1
+	var a := smoothstep(0.0, 0.297 if longo else 0.5, t)
+	var b := smoothstep(0.297, 0.703, t) if longo else smoothstep(0.5, 1.0, t)
+	var c := smoothstep(0.703, 1.0, t) if longo else 0.0
+	var corpo := smoothstep(0.0, 1.0, t)
+	var forca := smoothstep(0.0, 1.15, absf(angulo))
+	for i in 2:
+		var passo := a + c if i == primeiro else b
+		var suspenso := absf(sin(PI * passo)) * forca
+		var fracao := 0.5 * passo if longo and i == primeiro else passo
+		var local := base_pe(i, true, 0.0)
+		if longo and i == primeiro:
+			local = local.lerp(Vector3(-0.158, 0.0, -0.128), a - c)
+		local.x += (2.0 * i - 1.0) * 0.042 * suspenso
+		local.z *= 1.0 - 0.383 * suspenso
+		var giro := angulo * (fracao - corpo)
+		firmar(i, local.rotated(Vector3.UP, giro), giro, 1.0, 0.076 * suspenso, 0.189 * suspenso)
+	return int(a) + int(b) + int(c)
 
 
 func firmar(i: int, local: Vector3, angulo: float, forca: float, nivel := -0.1, rotacao := 0.0) -> void:
