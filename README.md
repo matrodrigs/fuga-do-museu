@@ -1,6 +1,4 @@
-![Fuga do Museu — Duarte com o broche lunar e a inspetora Vieira ao fundo](.github/capa.webp)
-
-<p align="center">Recupere o broche lunar e escape da inspetora Vieira, um turno de cada vez.</p>
+![Fuga do Museu — a ladra segura o broche lunar enquanto a inspetora a persegue](.github/capa.webp)
 
 <p align="center">
   <a href="https://github.com/matrodrigs/fuga-do-museu/releases/latest"><img src=".github/baixar.png" width="264" alt="Baixar o jogo"></a>
@@ -10,7 +8,7 @@
 
 https://github.com/user-attachments/assets/35e75f67-6cbf-4b3c-a16d-eb9a68afbda3
 
-Cada passo de Duarte dá à inspetora Vieira um turno para reagir. Observe a ronda antes de se mover e use os mecanismos das cinco salas para abrir caminho até a saída. Complete as sete fases para liberar o desafio extra.
+Guie a ladra até o broche lunar e escape do museu. A cada passo que você dá, a inspetora tem um turno para reagir. Observe a ronda e use os mecanismos das cinco salas para abrir caminho até a saída. Complete as sete fases para liberar o desafio extra.
 
 <details>
 <summary>Como jogar no Windows, Linux ou macOS</summary>
@@ -63,17 +61,17 @@ Na raiz do repositório, rode o comando abaixo no PowerShell. Ajuste o caminho p
 
 ## Grafos
 
-Pressione `G` durante a partida para comparar as rotas de Duarte e Vieira. Nas duas primeiras fases, só Duarte consegue atravessar o duto e só Vieira tem a chave da passagem de serviço. Por isso, o [mapa de cada sala](jogo/logica/mapa.gd) tem um grafo para cada personagem.
+Pressione `G` durante a partida para comparar as rotas da ladra e da inspetora. Nas duas primeiras fases, só a ladra consegue atravessar o duto e só a inspetora tem a chave da passagem de serviço. Por isso, o [mapa de cada sala](jogo/logica/mapa.gd) tem um grafo para cada personagem.
 
-- **Duarte** usa a busca em largura (BFS) para encontrar o caminho com menos passos até a vitrine ou a saída.
-- **Vieira** usa Dijkstra para chegar ao alvo no menor número de turnos. Abrir e atravessar uma porta custa dois turnos, então um desvio pode ser mais rápido. Ela pode seguir um som, investigar a última posição conhecida de Duarte ou interceptar a fuga.
+- A **ladra** usa a busca em largura (BFS) para encontrar o caminho com menos passos até a vitrine ou a saída.
+- A **inspetora** usa o algoritmo de Dijkstra para chegar ao alvo no menor número de turnos. Abrir e atravessar uma porta custa dois turnos, então um desvio pode ser mais rápido. Ela pode seguir um som, investigar a última posição conhecida da ladra ou interceptar a fuga.
 
 <details>
 <summary>Comparar a partida e os dois grafos no mesmo turno</summary>
 
-![Duarte diante do busto e Vieira na rotunda da Galeria da Lua](.github/partida.webp)
+![A ladra diante do busto e a inspetora na rotunda da Galeria da Lua](.github/partida.webp)
 
-![Rotas de Duarte e Vieira na Galeria da Lua](.github/grafos.webp)
+![Rotas da ladra e da inspetora na Galeria da Lua](.github/grafos.webp)
 
 </details>
 
